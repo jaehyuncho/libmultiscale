@@ -414,7 +414,7 @@ public:
     //    AllocNodeArms(newNode,0);
     newNode->native = 1;
     // newNode->slave = 1;
-    newNode->constraint = 100;
+    set_slave(newNode);
     // newNode->constraint = 7;
     newNode->x = nbr_x;
     newNode->y = nbr_y;
