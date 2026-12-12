@@ -889,7 +889,7 @@ void DomainPARADIS::declareParams(){
   /* LMKEYWORD STARTCYCLE
      Cycle when paradis starts
   */
-  this->parseKeyword("STARTCYCLE",startCycle);
+  this->parseKeyword("STARTCYCLE",startCycle,0u);
   /* LMKEYWORD NUMDLBSTEPS
      Number of dynamic load balancing steps
   */

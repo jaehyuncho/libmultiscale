@@ -38,6 +38,7 @@
 #include "lm_parser.hh"
 #include <iostream>
 /* -------------------------------------------------------------------------- */
+#include <set>
 #define NPY_NO_DEPRECATED_API NPY_1_7_API_VERSION
 #include <numpy/arrayobject.h>
 /* -------------------------------------------------------------------------- */
@@ -277,14 +278,19 @@ void freeArgumentsDict(PyObject * kwargs){
 
 
 /* -------------------------------------------------------------------------- */
+// instances that called init(): the interpreter is finalized by the last one
+static std::set<const void *> python_users;
+/* -------------------------------------------------------------------------- */
 template <typename _Input>
 ComputePython<_Input>::~ComputePython(){
+  if (python_users.erase(this) == 0) return; // never initialized
+  if (!Py_IsInitialized()) return;
   //PyDict_Clear(kwargs);
   //  freeArgumentsDict(kwargs);
   Py_XDECREF(kwargs);
   Py_XDECREF(pModule);
   Py_XDECREF(pCompute);
-  Py_Finalize();
+  if (python_users.empty()) Py_Finalize();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -293,9 +299,28 @@ ComputePython<_Input>::~ComputePython(){
 
 template <typename _Input>
 void ComputePython<_Input>::init(){
+  python_users.insert(this);
   if (!Py_IsInitialized()){
     DUMP("Initialize python",DBG_INFO_STARTUP);
+#ifdef LM_PYTHON_EXECUTABLE
+    // Bind the embedded interpreter to the Python installation matching the
+    // linked libpython; otherwise the prefix is guessed from the first
+    // 'python3' on PATH (e.g. a conda env) and stdlib/site-packages get mixed.
+    // PYTHONHOME still takes precedence if set.
+    {
+      PyConfig config;
+      PyConfig_InitPythonConfig(&config);
+      PyStatus status = PyConfig_SetBytesString(&config, &config.program_name,
+                                                LM_PYTHON_EXECUTABLE);
+      if (!PyStatus_Exception(status))
+        status = Py_InitializeFromConfig(&config);
+      PyConfig_Clear(&config);
+      if (PyStatus_Exception(status))
+        LM_FATAL("cannot initialize python from " << LM_PYTHON_EXECUTABLE);
+    }
+#else
     Py_Initialize();
+#endif
     DUMP("import file into a module",DBG_INFO_STARTUP);
 
   PyRun_SimpleString("import sys");

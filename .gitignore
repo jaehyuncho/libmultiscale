@@ -17,3 +17,6 @@ cmake_install.cmake
 
 # ParaDiS (LLNL) is not redistributed here; provide it locally
 third-party/paradis/
+
+# local simulation runs and reference outputs
+runs/

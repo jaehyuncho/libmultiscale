@@ -150,14 +150,49 @@ void DomainLammps<Dim>::loadLammpsConfigFile(){
       file_lammps << boundaries[i] << " ";
     }
     file_lammps << std::endl;
-    
+
+    bool box_size_given = false;
+    for (UInt i = 0; i < 6 ; ++i) if (md_box_size[i] != 0.) box_size_given = true;
+
+    if (!multiple_domains && !box_size_given) {
+      // single lattice without MD_BOX_SIZE (original CADD3D inputs):
+      // the simulation box is the REPLICA block in lattice units
+      file_lammps << "lattice " << lattice[0] << " "
+                  << std::setprecision(15) << static_cast<Real>(lattice_size[0]);
+      file_lammps << " orient x ";
+      for (UInt i = 0; i < 3; ++i) file_lammps << lattice_orient_x[i] << " ";
+      if (Dim > 1){
+        file_lammps << "orient y ";
+        for (UInt i = 0; i < 3; ++i) file_lammps << lattice_orient_y[i] << " ";
+      }
+      if (Dim == 3){
+        file_lammps << "orient z ";
+        for (UInt i = 0; i < 3; ++i) file_lammps << lattice_orient_z[i] << " ";
+      }
+      file_lammps << "spacing ";
+      for (UInt i = 0; i < 3; ++i) file_lammps << lattice_spacing[i] << " ";
+      file_lammps << "origin ";
+      for (UInt i = 0; i < Dim; ++i) file_lammps << lattice_origin[i] << " ";
+      for (UInt i = Dim; i < 3; ++i) file_lammps << 0.0 << " ";
+      file_lammps << std::endl;
+      file_lammps << "region box block ";
+      for (UInt i = 0; i < 6; ++i) file_lammps << replica[i] << " ";
+      file_lammps << std::endl;
+      file_lammps << "create_box      1 box" << std::endl;
+      file_lammps << "create_atoms    1 box" << std::endl;
+      file_lammps << std::endl << std::endl;
+    } else {
+
+    if (!box_size_given)
+      LM_FATAL("MD_BOX_SIZE must be given when MULTIPLE_DOMAINS is used");
+
     file_lammps << "region box block ";
     for (UInt i = 0; i < 6 ; ++i) {
       file_lammps << md_box_size[i] << " ";
     }
     file_lammps << "units box"  << std::endl;
     file_lammps << "create_box  1 box" << std::endl;
-    
+
     for (int d=0; d < domain_count; ++d){
     
       file_lammps << std::endl;
@@ -222,6 +257,7 @@ void DomainLammps<Dim>::loadLammpsConfigFile(){
       file_lammps << "create_atoms 1 region domain" << d << std::endl;
       file_lammps << std::endl << std::endl;
     }
+    } // MD_BOX_SIZE / multiple domains
     
     if(triclinic == 1 && floorf(tilt[1]*100+0.5)/100!= 0.0){
       //      double value;
