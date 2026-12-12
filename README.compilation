@@ -1,0 +1,9 @@
+___________
+COMPILATION
+
+In order to compile LibMultiScale you have to use cmake
+
+ > mkdir build
+ > cd build
+ > ccmake ..
+ > make
