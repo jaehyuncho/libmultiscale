@@ -1,0 +1,1098 @@
+lib/atc/LammpsInterface.cpp:  int icompute = lammps_->modify->find_compute(tag_copy);
+lib/atc/LammpsInterface.cpp:  LAMMPS_NS::Compute* cmpt = lammps_->modify->compute[icompute];
+lib/atc/LammpsInterface.cpp:  int ncols = lammps_->modify->compute[icompute]->size_peratom_cols;
+lib/atc/LammpsInterface.cpp:  int icompute = lammps_->modify->find_compute(list[0]);
+lib/atc/LammpsInterface.cpp:    lammps_->modify->add_compute(3,list);
+lib/atc/LammpsInterface.cpp:    icompute = lammps_->modify->find_compute(list[0]);
+lib/atc/LammpsInterface.cpp:    atomPE_ = lammps_->modify->compute[icompute];
+src/fix_nph_sphere.cpp:  modify->add_compute(3,newarg);
+src/fix_nph_sphere.cpp:  modify->add_compute(4,newarg);
+src/compute_temp_partial.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/compute_temp_partial.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/compute_temp.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/compute_temp.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/write_restart.cpp:  modify->write_restart(fp);
+src/write_restart.cpp:  if (modify->restart_pbc_any) {
+src/fix_npt_sphere.cpp:  modify->add_compute(3,newarg);
+src/fix_npt_sphere.cpp:  modify->add_compute(4,newarg);
+src/min_hftn.cpp:  modify->min_clearstore();
+src/min_hftn.cpp:  modify->min_clearstore();
+src/min_hftn.cpp:    modify->min_store();
+src/min_hftn.cpp:	modify->min_step (0.0, _daExtraGlobal[VEC_CG_P]);
+src/min_hftn.cpp:      modify->min_step (1.0, _daExtraGlobal[VEC_CG_P]);
+src/min_hftn.cpp:      modify->min_clearstore();
+src/min_hftn.cpp:	modify->min_store();
+src/min_hftn.cpp:	modify->min_step (0.0, _daExtraGlobal[VEC_CG_P]);
+src/min_hftn.cpp:      modify->min_clearstore();
+src/min_hftn.cpp:	modify->min_step (0.0, _daExtraGlobal[VEC_CG_P]);
+src/min_hftn.cpp:     for extra global DOF:    limit is set by modify->max_alpha,
+src/min_hftn.cpp:    double  dAlphaExtra = modify->max_alpha (_daExtraGlobal[VEC_CG_P]);
+src/min_hftn.cpp:      modify->min_pushstore();
+src/min_hftn.cpp:      modify->min_store();
+src/min_hftn.cpp:      modify->min_step (dEps, _daExtraGlobal[nIxDir]);
+src/min_hftn.cpp:      modify->min_step (0.0, _daExtraGlobal[VEC_DIF1]);
+src/min_hftn.cpp:      modify->min_popstore();
+src/min_hftn.cpp:      modify->min_pushstore();
+src/min_hftn.cpp:      modify->min_store();
+src/min_hftn.cpp:      modify->min_step (dEps, _daExtraGlobal[nIxDir]);
+src/min_hftn.cpp:      modify->min_step (-dEps, _daExtraGlobal[nIxDir]);
+src/min_hftn.cpp:	modify->min_step (0.0, _daExtraGlobal[VEC_DIF1]);
+src/min_hftn.cpp:	modify->min_popstore();
+src/fix_wall.cpp:  if (varflag) modify->clearstep_compute();
+src/fix_wall.cpp:  if (varflag) modify->addstep_compute(update->ntimestep + 1);
+src/compute_coord_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/compute_coord_atom.cpp:    if (strcmp(modify->compute[i]->style,"coord/atom") == 0) count++;
+src/fix_nh.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_nh.cpp:    if (pflag) modify->delete_compute(id_press);
+src/fix_nh.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/fix_nh.cpp:      if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/fix_nh.cpp:	int *dimflag = ((FixDeform *) modify->fix[i])->dimflag;
+src/fix_nh.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_nh.cpp:  temperature = modify->compute[icompute];
+src/fix_nh.cpp:    icompute = modify->find_compute(id_press);
+src/fix_nh.cpp:    pressure = modify->compute[icompute];
+src/fix_nh.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_nh.cpp:    if (modify->fix[i]->rigid_flag) nrigid++;
+src/fix_nh.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/fix_nh.cpp:      if (modify->fix[i]->rigid_flag) rfix[nrigid++] = i;
+src/fix_nh.cpp:      modify->fix[rfix[i]]->deform(0);
+src/fix_nh.cpp:      modify->fix[rfix[i]]->deform(1);
+src/fix_nh.cpp:      modify->delete_compute(id_temp);
+src/fix_nh.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_nh.cpp:    temperature = modify->compute[icompute];
+src/fix_nh.cpp:      icompute = modify->find_compute(id_press);
+src/fix_nh.cpp:      modify->compute[icompute]->reset_extra_compute_fix(id_temp);
+src/fix_nh.cpp:      modify->delete_compute(id_press);
+src/fix_nh.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_nh.cpp:    pressure = modify->compute[icompute];
+src/compute_reduce_region.cpp:    Compute *compute = modify->compute[n];
+src/compute_reduce_region.cpp:    if (update->ntimestep % modify->fix[n]->peratom_freq)
+src/compute_reduce_region.cpp:    Fix *fix = modify->fix[n];
+src/compute_reduce_region.cpp:    Compute *compute = modify->compute[n];
+src/compute_reduce_region.cpp:    Fix *fix = modify->fix[n];
+src/variable.cpp:	int icompute = modify->find_compute(id);
+src/variable.cpp:	Compute *compute = modify->compute[icompute];
+src/variable.cpp:	int ifix = modify->find_fix(id);
+src/variable.cpp:	Fix *fix = modify->fix[ifix];
+src/variable.cpp:      int icompute = modify->find_compute(&arg1[2]);
+src/variable.cpp:      compute = modify->compute[icompute];
+src/variable.cpp:      int ifix = modify->find_fix(&arg1[2]);
+src/variable.cpp:      fix = modify->fix[ifix];
+src/USER-ACKLAND/compute_ackland_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/USER-ACKLAND/compute_ackland_atom.cpp:    if (strcmp(modify->compute[i]->style,"ackland/atom") == 0) count++;
+src/fix_adapt.cpp:  modify->clearstep_compute();
+src/fix_adapt.cpp:  modify->addstep_compute(update->ntimestep + nevery);
+src/fix_langevin.cpp:    int icompute = modify->find_compute(id_temp);
+src/fix_langevin.cpp:    temperature = modify->compute[icompute];
+src/fix_ave_correlate.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_correlate.cpp:      if (argindex[i] == 0 && modify->compute[icompute]->scalar_flag == 0)
+src/fix_ave_correlate.cpp:      if (argindex[i] && modify->compute[icompute]->vector_flag == 0)
+src/fix_ave_correlate.cpp:      if (argindex[i] && argindex[i] > modify->compute[icompute]->size_vector)
+src/fix_ave_correlate.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_correlate.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->scalar_flag == 0)
+src/fix_ave_correlate.cpp:      if (argindex[i] && modify->fix[ifix]->vector_flag == 0)
+src/fix_ave_correlate.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_vector)
+src/fix_ave_correlate.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_correlate.cpp:  modify->addstep_compute_all(nvalid);
+src/fix_ave_correlate.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_correlate.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_correlate.cpp:    modify->addstep_compute_all(nvalid);
+src/fix_ave_correlate.cpp:  modify->clearstep_compute();
+src/fix_ave_correlate.cpp:      Compute *compute = modify->compute[m];
+src/fix_ave_correlate.cpp:	scalar = modify->fix[m]->compute_scalar();
+src/fix_ave_correlate.cpp:	scalar = modify->fix[m]->compute_vector(argindex[i]-1);
+src/fix_ave_correlate.cpp:  modify->addstep_compute(nvalid);
+src/atom_vec_molecular.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_molecular.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_molecular.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/GRANULAR/atom_vec_granular.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/GRANULAR/atom_vec_granular.cpp:    if (strcmp(modify->fix[i]->style,"adapt") == 0) {
+src/GRANULAR/atom_vec_granular.cpp:      FixAdapt *fix = (FixAdapt *) modify->fix[i];
+src/GRANULAR/atom_vec_granular.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/GRANULAR/atom_vec_granular.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/GRANULAR/atom_vec_granular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/GRANULAR/atom_vec_granular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/GRANULAR/atom_vec_granular.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/GRANULAR/atom_vec_granular.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/GRANULAR/pair_gran_hooke_history.cpp:  if (fix_history) modify->delete_fix("SHEAR_HISTORY");
+src/GRANULAR/pair_gran_hooke_history.cpp:    modify->add_fix(3,fixarg);
+src/GRANULAR/pair_gran_hooke_history.cpp:    fix_history = (FixShearHistory *) modify->fix[modify->nfix-1];
+src/GRANULAR/pair_gran_hooke_history.cpp:  for (i = 0; i < modify->nfix; i++)
+src/GRANULAR/pair_gran_hooke_history.cpp:    if (strcmp(modify->fix[i]->style,"freeze") == 0) break;
+src/GRANULAR/pair_gran_hooke_history.cpp:  if (i < modify->nfix) freeze_group_bit = modify->fix[i]->groupbit;
+src/GRANULAR/pair_gran_hooke_history.cpp:  for (i = 0; i < modify->nfix; i++)
+src/GRANULAR/pair_gran_hooke_history.cpp:    if (strcmp(modify->fix[i]->style,"pour") == 0) break;
+src/GRANULAR/pair_gran_hooke_history.cpp:  if (i < modify->nfix) {
+src/GRANULAR/pair_gran_hooke_history.cpp:    pour_type = ((FixPour *) modify->fix[i])->ntype;
+src/GRANULAR/pair_gran_hooke_history.cpp:    pour_maxrad = ((FixPour *) modify->fix[i])->radius_hi;
+src/GRANULAR/fix_freeze.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/GRANULAR/fix_freeze.cpp:    if (strcmp(modify->fix[i]->style,"freeze") == 0) count++;
+src/GRANULAR/fix_pour.cpp:  for (ifix = 0; ifix < modify->nfix; ifix++)
+src/GRANULAR/fix_pour.cpp:    if (strcmp(modify->fix[ifix]->style,"gravity") == 0) break;
+src/GRANULAR/fix_pour.cpp:  if (ifix == modify->nfix) 
+src/GRANULAR/fix_pour.cpp:  grav = - ((FixGravity *) modify->fix[ifix])->magnitude * force->ftm2v;
+src/GRANULAR/fix_pour.cpp:  for (ifix = 0; ifix < modify->nfix; ifix++)
+src/GRANULAR/fix_pour.cpp:    if (strcmp(modify->fix[ifix]->style,"gravity") == 0) break;
+src/GRANULAR/fix_pour.cpp:  if (ifix == modify->nfix) 
+src/GRANULAR/fix_pour.cpp:  double xgrav = ((FixGravity *) modify->fix[ifix])->xgrav;
+src/GRANULAR/fix_pour.cpp:  double ygrav = ((FixGravity *) modify->fix[ifix])->ygrav;
+src/GRANULAR/fix_pour.cpp:  double zgrav = ((FixGravity *) modify->fix[ifix])->zgrav;
+src/GRANULAR/fix_pour.cpp:  double gnew = - ((FixGravity *) modify->fix[ifix])->magnitude * force->ftm2v;
+src/GRANULAR/fix_pour.cpp:  int nfix = modify->nfix;
+src/GRANULAR/fix_pour.cpp:  Fix **fix = modify->fix;
+src/group.cpp:    for (i = 0; i < modify->nfix; i++)
+src/group.cpp:      if (modify->fix[i]->igroup == igroup)
+src/group.cpp:    for (i = 0; i < modify->ncompute; i++)
+src/group.cpp:      if (modify->compute[i]->igroup == igroup)
+src/compute_temp_ramp.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/compute_temp_ramp.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/atom_vec_hybrid.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_hybrid.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_hybrid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_hybrid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_hybrid.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_hybrid.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/fix_nvt.cpp:  modify->add_compute(3,newarg);
+src/fix_store_state.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_store_state.cpp:      if (modify->compute[icompute]->peratom_flag == 0)
+src/fix_store_state.cpp:	  modify->compute[icompute]->size_peratom_cols != 0)
+src/fix_store_state.cpp:      if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/fix_store_state.cpp:	  argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/fix_store_state.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_store_state.cpp:      if (modify->fix[ifix]->peratom_flag == 0)
+src/fix_store_state.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->size_peratom_cols != 0)
+src/fix_store_state.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/fix_store_state.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/fix_store_state.cpp:      if (nevery % modify->fix[ifix]->peratom_freq)
+src/fix_store_state.cpp:      int icompute = modify->find_compute(ids[m]);
+src/fix_store_state.cpp:      int ifix = modify->find_fix(ids[m]);
+src/fix_store_state.cpp:  if (cfv_any && nevery) modify->clearstep_compute();
+src/fix_store_state.cpp:	Compute *compute = modify->compute[n];
+src/fix_store_state.cpp:	  double *fix_vector = modify->fix[n]->vector_atom;
+src/fix_store_state.cpp:	  double **fix_array = modify->fix[n]->array_atom;
+src/fix_store_state.cpp:    modify->addstep_compute(nextstep);
+src/fix_addforce.cpp:    modify->clearstep_compute();
+src/fix_addforce.cpp:    modify->addstep_compute(update->ntimestep + 1);
+src/fix_box_relax.cpp:  modify->add_compute(3,newarg);
+src/fix_box_relax.cpp:  modify->add_compute(5,newarg);
+src/fix_box_relax.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_box_relax.cpp:  if (pflag) modify->delete_compute(id_press);
+src/fix_box_relax.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_box_relax.cpp:  temperature = modify->compute[icompute];
+src/fix_box_relax.cpp:  icompute = modify->find_compute(id_press);
+src/fix_box_relax.cpp:  pressure = modify->compute[icompute];
+src/fix_box_relax.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_box_relax.cpp:    if (modify->fix[i]->rigid_flag) nrigid++;
+src/fix_box_relax.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/fix_box_relax.cpp:      if (modify->fix[i]->rigid_flag) rfix[nrigid++] = i;
+src/fix_box_relax.cpp:      modify->fix[rfix[i]]->deform(0);
+src/fix_box_relax.cpp:      modify->fix[rfix[i]]->deform(1);
+src/fix_box_relax.cpp:      modify->delete_compute(id_temp);
+src/fix_box_relax.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_box_relax.cpp:    temperature = modify->compute[icompute];
+src/fix_box_relax.cpp:    icompute = modify->find_compute(id_press);
+src/fix_box_relax.cpp:    modify->compute[icompute]->reset_extra_compute_fix(id_temp);
+src/fix_box_relax.cpp:      modify->delete_compute(id_press);
+src/fix_box_relax.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_box_relax.cpp:    pressure = modify->compute[icompute];
+src/neighbor.cpp:  fixchecklist = new int[modify->nfix];
+src/neighbor.cpp:  for (i = 0; i < modify->nfix; i++)
+src/neighbor.cpp:    if (modify->fix[i]->force_reneighbor)
+src/neighbor.cpp:	for (int ifix = 0; ifix < modify->nfix; ifix++)
+src/neighbor.cpp:	  if (strcmp(modify->fix[ifix]->style,"SHEAR_HISTORY") == 0) 
+src/neighbor.cpp:	    lists[i-1]->fix_history = (FixShearHistory *) modify->fix[ifix];
+src/neighbor.cpp:  for (i = 0; i < modify->nfix; i++)
+src/neighbor.cpp:    if (strcmp(modify->fix[i]->style,"shake") == 0)
+src/neighbor.cpp:      if (n == modify->fix[fixchecklist[i]]->next_reneighbor) return 1;
+src/atom_vec_angle.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_angle.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_angle.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_angle.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_angle.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_angle.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/compute_displace_atom.cpp:  modify->add_fix(7,newarg);
+src/compute_displace_atom.cpp:  if (modify->nfix) modify->delete_fix(id_fix);
+src/compute_displace_atom.cpp:  int ifix = modify->find_fix(id_fix);
+src/compute_displace_atom.cpp:  fix = modify->fix[ifix];
+src/USER-EFF/atom_vec_electron.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/USER-EFF/atom_vec_electron.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/USER-EFF/atom_vec_electron.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/USER-EFF/atom_vec_electron.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/USER-EFF/atom_vec_electron.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/USER-EFF/atom_vec_electron.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/USER-EFF/fix_nph_eff.cpp:  modify->add_compute(3,newarg);
+src/USER-EFF/fix_nph_eff.cpp:  modify->add_compute(4,newarg);
+src/USER-EFF/fix_nvt_sllod_eff.cpp:  modify->add_compute(3,newarg);
+src/USER-EFF/fix_nvt_sllod_eff.cpp:  for (i = 0; i < modify->nfix; i++)
+src/USER-EFF/fix_nvt_sllod_eff.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/USER-EFF/fix_nvt_sllod_eff.cpp:      if (((FixDeform *) modify->fix[i])->remapflag != V_REMAP)
+src/USER-EFF/fix_nvt_sllod_eff.cpp:  if (i == modify->nfix)
+src/USER-EFF/fix_temp_rescale_eff.cpp:  modify->add_compute(3,newarg);
+src/USER-EFF/fix_temp_rescale_eff.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/USER-EFF/fix_temp_rescale_eff.cpp:  int icompute = modify->find_compute(id_temp);
+src/USER-EFF/fix_temp_rescale_eff.cpp:  temperature = modify->compute[icompute];
+src/USER-EFF/fix_temp_rescale_eff.cpp:      modify->delete_compute(id_temp);
+src/USER-EFF/fix_temp_rescale_eff.cpp:    int icompute = modify->find_compute(id_temp);
+src/USER-EFF/fix_temp_rescale_eff.cpp:    temperature = modify->compute[icompute];
+src/USER-EFF/compute_temp_eff.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/USER-EFF/compute_temp_eff.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/USER-EFF/fix_nvt_eff.cpp:  modify->add_compute(3,newarg);
+src/USER-EFF/compute_temp_deform_eff.cpp:  for (i = 0; i < modify->nfix; i++)
+src/USER-EFF/compute_temp_deform_eff.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/USER-EFF/compute_temp_deform_eff.cpp:  for (i = 0; i < modify->nfix; i++) 
+src/USER-EFF/compute_temp_deform_eff.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/USER-EFF/compute_temp_deform_eff.cpp:      if (((FixDeform *) modify->fix[i])->remapflag == X_REMAP &&
+src/USER-EFF/compute_temp_deform_eff.cpp:  if (i == modify->nfix && comm->me == 0)
+src/USER-EFF/compute_ke_atom_eff.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/USER-EFF/compute_ke_atom_eff.cpp:    if (strcmp(modify->compute[i]->style,"ke/atom/eff") == 0) count++;
+src/USER-EFF/fix_npt_eff.cpp:  modify->add_compute(3,newarg);
+src/USER-EFF/fix_npt_eff.cpp:  modify->add_compute(4,newarg);
+src/fix_move.cpp:    modify->clearstep_compute();
+src/fix_move.cpp:    modify->addstep_compute(update->ntimestep + 1);
+src/atom_vec_atomic.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_atomic.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_atomic.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_atomic.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_atomic.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_atomic.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/fix_setforce.cpp:    modify->clearstep_compute();
+src/fix_setforce.cpp:    modify->addstep_compute(update->ntimestep + 1);
+src/velocity.cpp:      for (icompute = 0; icompute < modify->ncompute; icompute++)
+src/velocity.cpp:	if (strcmp(arg[iarg+1],modify->compute[icompute]->id) == 0) break;
+src/velocity.cpp:      if (icompute == modify->ncompute) 
+src/velocity.cpp:      temperature = modify->compute[icompute];
+src/comm.cpp:  for (int i = 0; i < modify->nfix; i++) {
+src/comm.cpp:    maxforward = MAX(maxforward,modify->fix[i]->comm_forward);
+src/comm.cpp:    maxreverse = MAX(maxreverse,modify->fix[i]->comm_reverse);
+src/comm.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/comm.cpp:    maxforward = MAX(maxforward,modify->compute[i]->comm_forward);
+src/comm.cpp:    maxreverse = MAX(maxreverse,modify->compute[i]->comm_reverse);
+src/atom_vec_bond.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_bond.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_bond.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_bond.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_bond.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_bond.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/pair_comb.cpp:  //for (i = 0; i < modify->nfix; i++)
+src/pair_comb.cpp:  //  if (strcmp(modify->fix[i]->style,"qeq") == 0) break;
+src/pair_comb.cpp:  //if (i < modify->nfix) fixqeq = (FixQEQ *) modify->fix[i];
+src/pair_lj_cut.cpp:  for (i=0; i<(modify->nfix); i++) 
+src/pair_lj_cut.cpp:    if (strcmp(modify->fix[i]->style,"collect")==0) { 
+src/pair_lj_cut.cpp:      colfor = dynamic_cast <FixCollectForces*> (modify->fix[i]); 
+src/ASPHERE/fix_nph_asphere.cpp:  modify->add_compute(3,newarg);
+src/ASPHERE/fix_nph_asphere.cpp:  modify->add_compute(4,newarg);
+src/ASPHERE/fix_nvt_asphere.cpp:  modify->add_compute(3,newarg);
+src/ASPHERE/compute_temp_asphere.cpp:    int i = modify->find_compute(id_bias);
+src/ASPHERE/compute_temp_asphere.cpp:    tbias = modify->compute[i];
+src/ASPHERE/compute_temp_asphere.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/ASPHERE/compute_temp_asphere.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/ASPHERE/fix_npt_asphere.cpp:  modify->add_compute(3,newarg);
+src/ASPHERE/fix_npt_asphere.cpp:  modify->add_compute(4,newarg);
+src/ASPHERE/atom_vec_ellipsoid.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/ASPHERE/atom_vec_ellipsoid.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/ASPHERE/atom_vec_ellipsoid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/ASPHERE/atom_vec_ellipsoid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/ASPHERE/atom_vec_ellipsoid.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/ASPHERE/atom_vec_ellipsoid.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/fix_aveforce.cpp:    modify->clearstep_compute();
+src/fix_aveforce.cpp:    modify->addstep_compute(update->ntimestep + 1);
+src/fix_nvt_sphere.cpp:  modify->add_compute(3,newarg);
+src/update.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/update.cpp:    if (modify->fix[i]->time_depend)
+src/update.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/update.cpp:    modify->compute[i]->invoked_scalar = -1;
+src/update.cpp:    modify->compute[i]->invoked_vector = -1;
+src/update.cpp:    modify->compute[i]->invoked_array = -1;
+src/update.cpp:    modify->compute[i]->invoked_peratom = -1;
+src/update.cpp:    modify->compute[i]->invoked_local = -1;
+src/update.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/update.cpp:    if (modify->compute[i]->timeflag) modify->compute[i]->clearstep();
+src/atom.cpp:  for (ifix = 0; ifix < modify->nfix; ifix++)
+src/atom.cpp:    if (modify->fix[ifix] == NULL) break;
+src/atom.cpp:  for (ifix = 0; ifix < modify->nfix; ifix++)
+src/atom.cpp:    if (strcmp(id,modify->fix[ifix]->id) == 0) break;
+src/fix_deposit.cpp:  int nfix = modify->nfix;
+src/fix_deposit.cpp:  Fix **fix = modify->fix;
+src/fix_dt_reset.cpp:  for (int i = 0; i < modify->nfix; i++) modify->fix[i]->reset_dt();
+src/min.cpp:  modify->add_fix(3,fixarg);
+src/min.cpp:  fix_minimize = (FixMinimize *) modify->fix[modify->nfix-1];
+src/min.cpp:  nextra_global = modify->min_dof();
+src/min.cpp:  int id = modify->find_compute("thermo_pe");
+src/min.cpp:  pe_compute = modify->compute[id];
+src/min.cpp:  modify->setup_pre_force(vflag);
+src/min.cpp:  modify->setup(vflag);
+src/min.cpp:  if (nextra_global) ecurrent += modify->min_energy(fextra);
+src/min.cpp:  modify->setup_pre_force(vflag);
+src/min.cpp:  modify->setup(vflag);
+src/min.cpp:  if (nextra_global) ecurrent += modify->min_energy(fextra);
+src/min.cpp:    modify->addstep_compute_all(update->ntimestep);
+src/min.cpp:  modify->delete_fix("MINIMIZE");
+src/min.cpp:    if (modify->n_min_pre_exchange) modify->min_pre_exchange();
+src/min.cpp:  if (modify->n_min_pre_force) modify->min_pre_force(vflag);
+src/min.cpp:  if (modify->n_min_post_force) modify->min_post_force(vflag);
+src/min.cpp:  if (nextra_global) energy += modify->min_energy(fextra);
+src/min.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/min.cpp:    if (modify->compute[i]->peflag) nelist_global++;
+src/min.cpp:    if (modify->compute[i]->peatomflag) nelist_atom++;
+src/min.cpp:    if (modify->compute[i]->pressflag) nvlist_global++;
+src/min.cpp:    if (modify->compute[i]->pressatomflag) nvlist_atom++;
+src/min.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/min.cpp:    if (modify->compute[i]->peflag)
+src/min.cpp:      elist_global[nelist_global++] = modify->compute[i];
+src/min.cpp:    if (modify->compute[i]->peatomflag)
+src/min.cpp:      elist_atom[nelist_atom++] = modify->compute[i];
+src/min.cpp:    if (modify->compute[i]->pressflag)
+src/min.cpp:      vlist_global[nvlist_global++] = modify->compute[i];
+src/min.cpp:    if (modify->compute[i]->pressatomflag)
+src/min.cpp:      vlist_atom[nvlist_atom++] = modify->compute[i];
+src/compute_cluster_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/compute_cluster_atom.cpp:    if (strcmp(modify->compute[i]->style,"cluster/atom") == 0) count++;
+src/PERI/atom_vec_peri.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/PERI/atom_vec_peri.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/PERI/atom_vec_peri.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/PERI/atom_vec_peri.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/PERI/atom_vec_peri.cpp:        n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/PERI/atom_vec_peri.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/PERI/compute_damage_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/PERI/compute_damage_atom.cpp:    if (strcmp(modify->compute[i]->style,"damage/peri") == 0) count++;
+src/PERI/compute_damage_atom.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/PERI/compute_damage_atom.cpp:    if (strcmp(modify->fix[i]->style,"PERI_NEIGH") == 0) ifix_peri = i;
+src/PERI/compute_damage_atom.cpp:  double *vinter = ((FixPeriNeigh *) modify->fix[ifix_peri])->vinter;
+src/PERI/compute_damage_atom.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/compute_damage_atom.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_pmb.cpp:  if (ifix_peri >= 0) modify->delete_fix("PERI_NEIGH");
+src/PERI/pair_peri_pmb.cpp:  double **r0   = ((FixPeriNeigh *) modify->fix[ifix_peri])->r0;
+src/PERI/pair_peri_pmb.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/pair_peri_pmb.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_pmb.cpp:    modify->add_fix(3,fixarg);
+src/PERI/pair_peri_pmb.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/PERI/pair_peri_pmb.cpp:    if (strcmp(modify->fix[i]->style,"PERI_NEIGH") == 0) ifix_peri = i;
+src/PERI/pair_peri_pmb.cpp:  double **r0   = ((FixPeriNeigh *) modify->fix[ifix_peri])->r0;
+src/PERI/pair_peri_pmb.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/pair_peri_pmb.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_lps.cpp:  if (ifix_peri >= 0) modify->delete_fix("PERI_NEIGH");
+src/PERI/pair_peri_lps.cpp:  double **r0   = ((FixPeriNeigh *) modify->fix[ifix_peri])->r0;
+src/PERI/pair_peri_lps.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/pair_peri_lps.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_lps.cpp:  double *wvolume = ((FixPeriNeigh *) modify->fix[ifix_peri])->wvolume;
+src/PERI/pair_peri_lps.cpp:    comm->forward_comm_fix(modify->fix[ifix_peri]);
+src/PERI/pair_peri_lps.cpp:    modify->add_fix(3,fixarg);
+src/PERI/pair_peri_lps.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/PERI/pair_peri_lps.cpp:    if (strcmp(modify->fix[i]->style,"PERI_NEIGH") == 0) ifix_peri = i;
+src/PERI/pair_peri_lps.cpp:  double **r0   = ((FixPeriNeigh *) modify->fix[ifix_peri])->r0;
+src/PERI/pair_peri_lps.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/pair_peri_lps.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_lps.cpp:  double *wvolume = ((FixPeriNeigh *) modify->fix[ifix_peri])->wvolume;
+src/PERI/pair_peri_lps.cpp:    comm->forward_comm_fix(modify->fix[ifix_peri]);
+src/PERI/pair_peri_lps.cpp:  double **r0   = ((FixPeriNeigh *) modify->fix[ifix_peri])->r0;
+src/PERI/pair_peri_lps.cpp:  int **partner = ((FixPeriNeigh *) modify->fix[ifix_peri])->partner;
+src/PERI/pair_peri_lps.cpp:  int *npartner = ((FixPeriNeigh *) modify->fix[ifix_peri])->npartner;
+src/PERI/pair_peri_lps.cpp:  double *wvolume = ((FixPeriNeigh *) modify->fix[ifix_peri])->wvolume;
+src/change_box.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/change_box.cpp:    if (modify->fix[i]->no_change_box)
+src/fix_ave_atom.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_atom.cpp:      if (modify->compute[icompute]->peratom_flag == 0)
+src/fix_ave_atom.cpp:	  modify->compute[icompute]->size_peratom_cols != 0)
+src/fix_ave_atom.cpp:      if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/fix_ave_atom.cpp:	  argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/fix_ave_atom.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_atom.cpp:      if (modify->fix[ifix]->peratom_flag == 0)
+src/fix_ave_atom.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->size_peratom_cols != 0)
+src/fix_ave_atom.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/fix_ave_atom.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/fix_ave_atom.cpp:      if (nevery % modify->fix[ifix]->peratom_freq)
+src/fix_ave_atom.cpp:  modify->addstep_compute_all(nvalid);
+src/fix_ave_atom.cpp:      int icompute = modify->find_compute(ids[m]);
+src/fix_ave_atom.cpp:      int ifix = modify->find_fix(ids[m]);
+src/fix_ave_atom.cpp:    modify->addstep_compute_all(nvalid);
+src/fix_ave_atom.cpp:  modify->clearstep_compute();
+src/fix_ave_atom.cpp:      Compute *compute = modify->compute[n];
+src/fix_ave_atom.cpp:	double *fix_vector = modify->fix[n]->vector_atom;
+src/fix_ave_atom.cpp:	double **fix_array = modify->fix[n]->array_atom;
+src/fix_ave_atom.cpp:    modify->addstep_compute(nvalid);
+src/fix_ave_atom.cpp:  modify->addstep_compute(nvalid);
+src/fix_indent.cpp:  if (varflag) modify->clearstep_compute();
+src/fix_indent.cpp:  if (varflag) modify->addstep_compute(update->ntimestep + 1);
+src/fix_temp_berendsen.cpp:  modify->add_compute(3,newarg);
+src/fix_temp_berendsen.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_temp_berendsen.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_temp_berendsen.cpp:  temperature = modify->compute[icompute];
+src/fix_temp_berendsen.cpp:      modify->delete_compute(id_temp);
+src/fix_temp_berendsen.cpp:    int icompute = modify->find_compute(id_temp);
+src/fix_temp_berendsen.cpp:    temperature = modify->compute[icompute];
+src/fix_press_berendsen.cpp:  modify->add_compute(3,newarg);
+src/fix_press_berendsen.cpp:  modify->add_compute(4,newarg);
+src/fix_press_berendsen.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_press_berendsen.cpp:  if (pflag) modify->delete_compute(id_press);
+src/fix_press_berendsen.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_press_berendsen.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/fix_press_berendsen.cpp:      int *dimflag = ((FixDeform *) modify->fix[i])->dimflag;
+src/fix_press_berendsen.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_press_berendsen.cpp:  temperature = modify->compute[icompute];
+src/fix_press_berendsen.cpp:  icompute = modify->find_compute(id_press);
+src/fix_press_berendsen.cpp:  pressure = modify->compute[icompute];
+src/fix_press_berendsen.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_press_berendsen.cpp:    if (modify->fix[i]->rigid_flag) nrigid++;
+src/fix_press_berendsen.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/fix_press_berendsen.cpp:      if (modify->fix[i]->rigid_flag) rfix[nrigid++] = i;
+src/fix_press_berendsen.cpp:      modify->fix[rfix[i]]->deform(0);
+src/fix_press_berendsen.cpp:      modify->fix[rfix[i]]->deform(1);
+src/fix_press_berendsen.cpp:      modify->delete_compute(id_temp);
+src/fix_press_berendsen.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_press_berendsen.cpp:    temperature = modify->compute[icompute];
+src/fix_press_berendsen.cpp:    icompute = modify->find_compute(id_press);
+src/fix_press_berendsen.cpp:    modify->compute[icompute]->reset_extra_compute_fix(id_temp);
+src/fix_press_berendsen.cpp:      modify->delete_compute(id_press);
+src/fix_press_berendsen.cpp:    int icompute = modify->find_compute(arg[1]);
+src/fix_press_berendsen.cpp:    pressure = modify->compute[icompute];
+src/fix_thermal_conductivity.cpp:  for (int i = 0; i < modify->nfix; i++) {
+src/fix_thermal_conductivity.cpp:    if (modify->fix[i] == this) foundme = 1;
+src/fix_thermal_conductivity.cpp:    if (foundme && strcmp(modify->fix[i]->style,"ave/spatial") == 0 && me == 0)
+src/respa.cpp:  if (modify->nfix == 0 && comm->me == 0)
+src/respa.cpp:  modify->add_fix(4,fixarg);
+src/respa.cpp:  fix_respa = (FixRespa *) modify->fix[modify->nfix-1];
+src/respa.cpp:    modify->setup_pre_force_respa(vflag,ilevel);
+src/respa.cpp:  modify->setup(vflag);
+src/respa.cpp:    modify->setup_pre_force_respa(vflag,ilevel);
+src/respa.cpp:  modify->setup(vflag);
+src/respa.cpp:    if (modify->n_end_of_step) modify->end_of_step();
+src/respa.cpp:  modify->post_run();
+src/respa.cpp:  modify->delete_fix("RESPA");
+src/respa.cpp:    modify->initial_integrate_respa(vflag,ilevel,iloop);
+src/respa.cpp:    if (modify->n_post_integrate_respa)
+src/respa.cpp:      modify->post_integrate_respa(ilevel,iloop);
+src/respa.cpp:	if (modify->n_pre_exchange) modify->pre_exchange();
+src/respa.cpp:	if (modify->n_pre_neighbor) modify->pre_neighbor();
+src/respa.cpp:    if (modify->n_pre_force_respa)
+src/respa.cpp:      modify->pre_force_respa(vflag,ilevel,iloop);
+src/respa.cpp:    if (modify->n_post_force_respa)
+src/respa.cpp:      modify->post_force_respa(vflag,ilevel,iloop);
+src/respa.cpp:    modify->final_integrate_respa(ilevel,iloop);
+src/fix_shake.cpp:  for (i = 0; i < modify->nfix; i++)
+src/fix_shake.cpp:    if (strcmp(modify->fix[i]->style,"shake") == 0) count++;
+src/fix_shake.cpp:  for (i = 0; i < modify->nfix; i++) {
+src/fix_shake.cpp:    if (strcmp(modify->fix[i]->style,"npt") == 0) break;
+src/fix_shake.cpp:    if (strcmp(modify->fix[i]->style,"nph") == 0) break;
+src/fix_shake.cpp:  if (i < modify->nfix) {
+src/fix_shake.cpp:    for (int j = i; j < modify->nfix; j++)
+src/fix_shake.cpp:      if (strcmp(modify->fix[j]->style,"shake") == 0)
+src/fix_shake.cpp:    for (i = 0; i < modify->nfix; i++)
+src/fix_shake.cpp:      if (strcmp(modify->fix[i]->style,"RESPA") == 0) ifix_respa = i;
+src/fix_shake.cpp:  double ***f_level = ((FixRespa *) modify->fix[ifix_respa])->f_level;
+src/fix_efield.cpp:    modify->clearstep_compute();
+src/fix_efield.cpp:    modify->addstep_compute(update->ntimestep + 1);
+src/library.cpp:  int icompute = lmp->modify->find_compute(id);
+src/library.cpp:  Compute *compute = lmp->modify->compute[icompute];
+src/library.cpp:  int ifix = lmp->modify->find_fix(id);
+src/library.cpp:  Fix *fix = lmp->modify->fix[ifix];
+src/atom_vec_full.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_full.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_full.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_full.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_full.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_full.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/fix_temp_rescale.cpp:  modify->add_compute(3,newarg);
+src/fix_temp_rescale.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_temp_rescale.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_temp_rescale.cpp:  temperature = modify->compute[icompute];
+src/fix_temp_rescale.cpp:      modify->delete_compute(id_temp);
+src/fix_temp_rescale.cpp:    int icompute = modify->find_compute(id_temp);
+src/fix_temp_rescale.cpp:    temperature = modify->compute[icompute];
+src/compute_heat_flux.cpp:  int ike = modify->find_compute(id_ke);
+src/compute_heat_flux.cpp:  int ipe = modify->find_compute(id_pe);
+src/compute_heat_flux.cpp:  int istress = modify->find_compute(id_stress);
+src/compute_heat_flux.cpp:  if (strcmp(modify->compute[ike]->style,"ke/atom") != 0)
+src/compute_heat_flux.cpp:  if (modify->compute[ipe]->peatomflag == 0)
+src/compute_heat_flux.cpp:  if (modify->compute[istress]->pressatomflag == 0)
+src/compute_heat_flux.cpp:  int ike = modify->find_compute(id_ke);
+src/compute_heat_flux.cpp:  int ipe = modify->find_compute(id_pe);
+src/compute_heat_flux.cpp:  int istress = modify->find_compute(id_stress);
+src/compute_heat_flux.cpp:  c_ke = modify->compute[ike];
+src/compute_heat_flux.cpp:  c_pe = modify->compute[ipe];
+src/compute_heat_flux.cpp:  c_stress = modify->compute[istress];
+src/dump_custom.cpp:    icompute = modify->find_compute(id_compute[i]);
+src/dump_custom.cpp:    compute[i] = modify->compute[icompute];
+src/dump_custom.cpp:    ifix = modify->find_fix(id_fix[i]);
+src/dump_custom.cpp:    fix[i] = modify->fix[ifix];
+src/dump_custom.cpp:    if (nevery % modify->fix[ifix]->peratom_freq)
+src/dump_custom.cpp:      n = modify->find_compute(suffix);
+src/dump_custom.cpp:      if (modify->compute[n]->peratom_flag == 0)
+src/dump_custom.cpp:      if (argindex[i] == 0 && modify->compute[n]->size_peratom_cols > 0)
+src/dump_custom.cpp:      if (argindex[i] > 0 && modify->compute[n]->size_peratom_cols == 0)
+src/dump_custom.cpp:	  argindex[i] > modify->compute[n]->size_peratom_cols)
+src/dump_custom.cpp:      n = modify->find_fix(suffix);
+src/dump_custom.cpp:      if (modify->fix[n]->peratom_flag == 0)
+src/dump_custom.cpp:      if (argindex[i] == 0 && modify->fix[n]->size_peratom_cols > 0)
+src/dump_custom.cpp:      if (argindex[i] > 0 && modify->fix[n]->size_peratom_cols == 0)
+src/dump_custom.cpp:	  argindex[i] > modify->fix[n]->size_peratom_cols)
+src/dump_custom.cpp:      n = modify->find_compute(suffix);
+src/dump_custom.cpp:      if (modify->compute[n]->peratom_flag == 0)
+src/dump_custom.cpp:	  modify->compute[n]->size_peratom_cols > 0)
+src/dump_custom.cpp:	  modify->compute[n]->size_peratom_cols == 0)
+src/dump_custom.cpp:	  argindex[nfield+nthresh] > modify->compute[n]->size_peratom_cols)
+src/dump_custom.cpp:      n = modify->find_fix(suffix);
+src/dump_custom.cpp:      if (modify->fix[n]->peratom_flag == 0)
+src/dump_custom.cpp:	  modify->fix[n]->size_peratom_cols > 0)
+src/dump_custom.cpp:	  modify->fix[n]->size_peratom_cols == 0)
+src/dump_custom.cpp:	  argindex[nfield+nthresh] > modify->fix[n]->size_peratom_cols)
+src/COLLOID/atom_vec_colloid.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/COLLOID/atom_vec_colloid.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/COLLOID/atom_vec_colloid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/COLLOID/atom_vec_colloid.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/COLLOID/atom_vec_colloid.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/COLLOID/atom_vec_colloid.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/atom_vec_charge.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/atom_vec_charge.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/atom_vec_charge.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/atom_vec_charge.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/atom_vec_charge.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/atom_vec_charge.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/run.cpp:	modify->clearstep_compute();
+src/run.cpp:	modify->addstep_compute(update->ntimestep + nevery);
+src/domain.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/domain.cpp:    if (modify->fix[i]->box_change) box_change = 1;
+src/domain.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/domain.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/domain.cpp:      if (((FixDeform *) modify->fix[i])->remapflag == V_REMAP) {
+src/domain.cpp:	deform_groupbit = modify->fix[i]->groupbit;
+src/USER-REAXC/pair_reax_c.cpp:  if (fix_reax) modify->delete_fix("REAXC");
+src/USER-REAXC/pair_reax_c.cpp:  for (iqeq = 0; iqeq < modify->nfix; iqeq++)
+src/USER-REAXC/pair_reax_c.cpp:    if (strcmp(modify->fix[iqeq]->style,"qeq/reax") == 0) break;
+src/USER-REAXC/pair_reax_c.cpp:  if (iqeq == modify->nfix && qeqflag == 1) 
+src/USER-REAXC/pair_reax_c.cpp:    modify->add_fix(3,fixarg);
+src/USER-REAXC/pair_reax_c.cpp:    fix_reax = (FixReaxC *) modify->fix[modify->nfix-1];
+src/compute_pressure.cpp:  int icompute = modify->find_compute(id_temp);
+src/compute_pressure.cpp:  if (modify->compute[icompute]->tempflag == 0)
+src/compute_pressure.cpp:  int icompute = modify->find_compute(id_temp);
+src/compute_pressure.cpp:  temperature = modify->compute[icompute];
+src/compute_pressure.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/compute_pressure.cpp:      if (modify->fix[i]->virial_flag) nvirial++;
+src/compute_pressure.cpp:      for (int i = 0; i < modify->nfix; i++)
+src/compute_pressure.cpp:	if (modify->fix[i]->virial_flag)
+src/compute_pressure.cpp:	  vptr[nvirial++] = modify->fix[i]->virial;
+src/compute_stress_atom.cpp:    for (int ifix = 0; ifix < modify->nfix; ifix++)
+src/compute_stress_atom.cpp:      if (modify->fix[ifix]->virial_flag) {
+src/compute_stress_atom.cpp:	double **vatom = modify->fix[ifix]->vatom;
+src/create_atoms.cpp:  if (modify->nfix_restart_peratom) 
+src/create_atoms.cpp:  for (int m = 0; m < modify->nfix; m++) {
+src/create_atoms.cpp:    Fix *fix = modify->fix[m];
+src/fix_print.cpp:  modify->addstep_compute_all(nfirst);
+src/fix_print.cpp:  modify->clearstep_compute();
+src/fix_print.cpp:  modify->addstep_compute(update->ntimestep + nevery);
+src/fix_rigid.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_rigid.cpp:    if (strcmp(modify->fix[i]->style,"rigid") == 0) count++;
+src/fix_rigid.cpp:  for (i = 0; i < modify->nfix; i++) {
+src/fix_rigid.cpp:    if (strcmp(modify->fix[i]->style,"npt") == 0) break;
+src/fix_rigid.cpp:    if (strcmp(modify->fix[i]->style,"nph") == 0) break;
+src/fix_rigid.cpp:  if (i < modify->nfix) {
+src/fix_rigid.cpp:    for (int j = i; j < modify->nfix; j++)
+src/fix_rigid.cpp:      if (strcmp(modify->fix[j]->style,"rigid") == 0)
+src/fix_recenter.cpp:  for (int i = 0; i < modify->nfix; i++) {
+src/fix_recenter.cpp:    if (strcmp(id,modify->fix[i]->id) == 0) after = 1;
+src/fix_recenter.cpp:    else if ((modify->fmask[i] & INITIAL_INTEGRATE) && after) flag = 1;
+src/lammps.cpp:  modify->init();        // modify must come after update, force, atom, domain
+src/compute_centro_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/compute_centro_atom.cpp:    if (strcmp(modify->compute[i]->style,"centro/atom") == 0) count++;
+src/REPLICA/prd.cpp:  modify->add_compute(3,args);
+src/REPLICA/prd.cpp:  temperature = modify->compute[modify->ncompute-1];
+src/REPLICA/prd.cpp:  modify->add_fix(3,args);
+src/REPLICA/prd.cpp:  fix_event = (FixEventPRD *) modify->fix[modify->nfix-1];
+src/REPLICA/prd.cpp:  int icompute = modify->find_compute(id_compute);
+src/REPLICA/prd.cpp:  compute_event = modify->compute[icompute];
+src/REPLICA/prd.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/REPLICA/prd.cpp:    if (modify->fix[i]->time_depend)
+src/REPLICA/prd.cpp:  modify->delete_compute("prd_temp");
+src/REPLICA/prd.cpp:  modify->delete_fix("prd_event");
+src/REPLICA/prd.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/REPLICA/prd.cpp:    if (modify->compute[i]->timeflag) modify->compute[i]->clearstep();
+src/REPLICA/prd.cpp:  //modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/prd.cpp:  // modify->setup() will call fix->min_setup()
+src/REPLICA/prd.cpp:  //modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/prd.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/REPLICA/prd.cpp:    if (modify->compute[i]->timeflag) modify->compute[i]->clearstep();
+src/REPLICA/prd.cpp:    modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/tad.cpp:  modify->add_fix(narg2,args);
+src/REPLICA/tad.cpp:  fix_event = (FixEventTAD *) modify->fix[modify->nfix-1];
+src/REPLICA/tad.cpp:  modify->add_fix(narg2,args);
+src/REPLICA/tad.cpp:  fix_revert = (FixStoreState *) modify->fix[modify->nfix-1];
+src/REPLICA/tad.cpp:  int icompute = modify->find_compute(id_compute);
+src/REPLICA/tad.cpp:  compute_event = modify->compute[icompute];
+src/REPLICA/tad.cpp:  modify->delete_fix("tad_event");
+src/REPLICA/tad.cpp:  modify->delete_fix("tad_revert");
+src/REPLICA/tad.cpp:  //modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/tad.cpp:  // modify->setup() will call fix->min_setup()
+src/REPLICA/tad.cpp:  //modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/tad.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/REPLICA/tad.cpp:    if (modify->compute[i]->timeflag) modify->compute[i]->clearstep();
+src/REPLICA/tad.cpp:    modify->addstep_compute_all(update->ntimestep);
+src/REPLICA/tad.cpp:  modify->add_fix(narg2,args);
+src/REPLICA/tad.cpp:  fix_neb = (Fix *) modify->fix[modify->nfix-1];
+src/REPLICA/tad.cpp:  modify->delete_fix("neb");
+src/REPLICA/tad.cpp:    modify->delete_fix(str);
+src/REPLICA/tad.cpp:  modify->add_fix(narg,args);
+src/REPLICA/tad.cpp:  fix_event_list[ievent] = (FixEventTAD *) modify->fix[modify->nfix-1];
+src/REPLICA/fix_neb.cpp:  modify->add_compute(3,newarg);
+src/REPLICA/fix_neb.cpp:  modify->delete_compute(id_pe);
+src/REPLICA/fix_neb.cpp:  int icompute = modify->find_compute(id_pe);
+src/REPLICA/fix_neb.cpp:  pe = modify->compute[icompute];
+src/REPLICA/compute_event_displace.cpp:    int ifix = modify->find_fix(id_event);
+src/REPLICA/compute_event_displace.cpp:    fix_event = (FixEvent*) modify->fix[ifix];
+src/REPLICA/temper.cpp:  for (whichfix = 0; whichfix < modify->nfix; whichfix++)
+src/REPLICA/temper.cpp:    if (strcmp(arg[3],modify->fix[whichfix]->id) == 0) break;
+src/REPLICA/temper.cpp:  if (whichfix == modify->nfix) 
+src/REPLICA/temper.cpp:  if ((strcmp(modify->fix[whichfix]->style,"nvt") != 0) &&
+src/REPLICA/temper.cpp:      (strcmp(modify->fix[whichfix]->style,"langevin") != 0) &&
+src/REPLICA/temper.cpp:      (strcmp(modify->fix[whichfix]->style,"temp/berendsen") != 0) &&
+src/REPLICA/temper.cpp:      (strcmp(modify->fix[whichfix]->style,"temp/rescale") != 0))
+src/REPLICA/temper.cpp:  int id = modify->find_compute("thermo_pe");
+src/REPLICA/temper.cpp:  Compute *pe_compute = modify->compute[id];
+src/REPLICA/temper.cpp:    modify->fix[whichfix]->reset_target(new_temp);
+src/REPLICA/temper.cpp:      modify->fix[whichfix]->reset_target(new_temp);
+src/REPLICA/neb.cpp:  for (ineb = 0; ineb < modify->nfix; ineb++)
+src/REPLICA/neb.cpp:    if (strcmp(modify->fix[ineb]->style,"neb") == 0) break;
+src/REPLICA/neb.cpp:  if (ineb == modify->nfix) error->all("NEB requires use of fix neb");
+src/REPLICA/neb.cpp:  fneb = (FixNEB *) modify->fix[ineb];
+src/MANYBODY/pair_comb.cpp:  //for (i = 0; i < modify->nfix; i++)
+src/MANYBODY/pair_comb.cpp:  //  if (strcmp(modify->fix[i]->style,"qeq") == 0) break;
+src/MANYBODY/pair_comb.cpp:  //if (i < modify->nfix) fixqeq = (FixQEQ *) modify->fix[i];
+src/compute_atom_molecule.cpp:      int icompute = modify->find_compute(ids[i]);
+src/compute_atom_molecule.cpp:      if (modify->compute[icompute]->peratom_flag == 0)
+src/compute_atom_molecule.cpp:	  modify->compute[icompute]->size_peratom_cols != 0)
+src/compute_atom_molecule.cpp:      if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/compute_atom_molecule.cpp:	  argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/compute_atom_molecule.cpp:      int ifix = modify->find_fix(ids[i]);
+src/compute_atom_molecule.cpp:      if (modify->fix[ifix]->peratom_flag)
+src/compute_atom_molecule.cpp:	  modify->fix[ifix]->size_peratom_cols != 0)
+src/compute_atom_molecule.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/compute_atom_molecule.cpp:	  argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/compute_atom_molecule.cpp:      int icompute = modify->find_compute(ids[m]);
+src/compute_atom_molecule.cpp:      int ifix = modify->find_fix(ids[m]);
+src/compute_atom_molecule.cpp:    Compute *compute = modify->compute[vidx];
+src/compute_atom_molecule.cpp:    if (update->ntimestep % modify->fix[vidx]->peratom_freq)
+src/compute_atom_molecule.cpp:    Fix *fix = modify->fix[vidx];
+src/fix_npt.cpp:  modify->add_compute(3,newarg);
+src/fix_npt.cpp:  modify->add_compute(4,newarg);
+src/fix_viscosity.cpp:  for (int i = 0; i < modify->nfix; i++) {
+src/fix_viscosity.cpp:    if (modify->fix[i] == this) foundme = 1;
+src/fix_viscosity.cpp:    if (foundme && strcmp(modify->fix[i]->style,"ave/spatial") == 0 && me == 0)
+src/fix_deform.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_deform.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) count++;
+src/fix_deform.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_deform.cpp:    if (modify->fix[i]->rigid_flag) nrigid++;
+src/fix_deform.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/fix_deform.cpp:      if (modify->fix[i]->rigid_flag) rfix[nrigid++] = i;
+src/fix_deform.cpp:	modify->fix[rfix[i]]->deform(0);
+src/fix_deform.cpp:	modify->fix[rfix[i]]->deform(1);
+src/fix_tmd.cpp:  for (int i = 0; i < modify->nfix; i++) {
+src/fix_tmd.cpp:    if (strcmp(modify->fix[i]->style,"tmd") == 0) flag = 1;
+src/fix_tmd.cpp:    if (flag && strcmp(modify->fix[i]->style,"nve") == 0) flag = 2;
+src/fix_tmd.cpp:    if (flag && strcmp(modify->fix[i]->style,"nvt") == 0) flag = 2;
+src/fix_tmd.cpp:    if (flag && strcmp(modify->fix[i]->style,"npt") == 0) flag = 2;
+src/fix_tmd.cpp:    if (flag && strcmp(modify->fix[i]->style,"nph") == 0) flag = 2;
+src/min_linesearch.cpp:    double alpha_extra = modify->max_alpha(hextra);
+src/min_linesearch.cpp:  if (nextra_global) modify->min_store();
+src/min_linesearch.cpp:	int itmp = modify->min_reset_ref();
+src/min_linesearch.cpp:    double alpha_extra = modify->max_alpha(hextra);
+src/min_linesearch.cpp:  if (nextra_global) modify->min_store();
+src/min_linesearch.cpp:	  int itmp = modify->min_reset_ref();
+src/min_linesearch.cpp:	int itmp = modify->min_reset_ref();
+src/min_linesearch.cpp:  if (nextra_global) modify->min_step(0.0,hextra);
+src/min_linesearch.cpp:    if (nextra_global) modify->min_step(alpha,hextra);
+src/compute_temp_com.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/compute_temp_com.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/MOLECULE/atom_vec_molecular.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/MOLECULE/atom_vec_molecular.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/MOLECULE/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/MOLECULE/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/MOLECULE/atom_vec_molecular.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/MOLECULE/atom_vec_molecular.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/MOLECULE/atom_vec_angle.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/MOLECULE/atom_vec_angle.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/MOLECULE/atom_vec_angle.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/MOLECULE/atom_vec_angle.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/MOLECULE/atom_vec_angle.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/MOLECULE/atom_vec_angle.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/MOLECULE/atom_vec_bond.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/MOLECULE/atom_vec_bond.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/MOLECULE/atom_vec_bond.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/MOLECULE/atom_vec_bond.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/MOLECULE/atom_vec_bond.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/MOLECULE/atom_vec_bond.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/MOLECULE/atom_vec_full.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/MOLECULE/atom_vec_full.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/MOLECULE/atom_vec_full.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/MOLECULE/atom_vec_full.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/MOLECULE/atom_vec_full.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/MOLECULE/atom_vec_full.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/MOLECULE/fix_bond_swap.cpp:  modify->add_compute(3,newarg);
+src/MOLECULE/fix_bond_swap.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/MOLECULE/fix_bond_swap.cpp:  int icompute = modify->find_compute(id_temp);
+src/MOLECULE/fix_bond_swap.cpp:  temperature = modify->compute[icompute];
+src/MOLECULE/fix_bond_swap.cpp:      modify->delete_compute(id_temp);
+src/MOLECULE/fix_bond_swap.cpp:    int icompute = modify->find_compute(id_temp);
+src/MOLECULE/fix_bond_swap.cpp:    temperature = modify->compute[icompute];
+src/output.cpp:  modify->add_compute(3,newarg);
+src/output.cpp:  modify->add_compute(4,newarg);
+src/output.cpp:  modify->add_compute(3,newarg);
+src/output.cpp:      if (dump[idump]->clearstep) modify->clearstep_compute();
+src/output.cpp:	if (writeflag) modify->addstep_compute(next_dump[idump]);
+src/output.cpp:	else modify->addstep_compute_all(next_dump[idump]);
+src/output.cpp:  modify->clearstep_compute();
+src/output.cpp:  modify->addstep_compute(next_thermo);
+src/output.cpp:        if (dump[idump]->clearstep) modify->clearstep_compute();
+src/output.cpp:        if (dump[idump]->clearstep) modify->addstep_compute(next_dump[idump]);
+src/output.cpp:    modify->clearstep_compute();
+src/output.cpp:    modify->addstep_compute(next_thermo);
+src/output.cpp:  bytes += modify->memory_usage();
+src/compute_pe.cpp:  if (thermoflag && modify->n_thermo_energy) scalar += modify->thermo_energy();
+src/POEMS/fix_poems.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/POEMS/fix_poems.cpp:    if (strcmp(modify->fix[i]->style,"poems") == 0) count++;
+src/POEMS/fix_poems.cpp:  for (i = 0; i < modify->nfix; i++) {
+src/POEMS/fix_poems.cpp:    if (strcmp(modify->fix[i]->style,"npt") == 0) break;
+src/POEMS/fix_poems.cpp:    if (strcmp(modify->fix[i]->style,"nph") == 0) break;
+src/POEMS/fix_poems.cpp:  if (i < modify->nfix) {
+src/POEMS/fix_poems.cpp:    for (int j = i; j < modify->nfix; j++)
+src/POEMS/fix_poems.cpp:      if (strcmp(modify->fix[j]->style,"poems") == 0)
+src/dump_cfg.cpp:    icompute = modify->find_compute(id_compute[i]);
+src/dump_cfg.cpp:    compute[i] = modify->compute[icompute];
+src/dump_cfg.cpp:    ifix = modify->find_fix(id_fix[i]);
+src/dump_cfg.cpp:    fix[i] = modify->fix[ifix];
+src/dump_cfg.cpp:    if (nevery % modify->fix[ifix]->peratom_freq)
+src/verlet.cpp:  if (modify->nfix == 0 && comm->me == 0)
+src/verlet.cpp:  modify->setup_pre_force(vflag);
+src/verlet.cpp:  modify->setup(vflag);
+src/verlet.cpp:  modify->setup_pre_force(vflag);
+src/verlet.cpp:  modify->setup(vflag);
+src/verlet.cpp:  int n_post_integrate = modify->n_post_integrate;
+src/verlet.cpp:  int n_pre_exchange = modify->n_pre_exchange;
+src/verlet.cpp:  int n_pre_neighbor = modify->n_pre_neighbor;
+src/verlet.cpp:  int n_pre_force = modify->n_pre_force;
+src/verlet.cpp:  int n_post_force = modify->n_post_force;
+src/verlet.cpp:  int n_end_of_step = modify->n_end_of_step;
+src/verlet.cpp:    modify->initial_integrate(vflag);
+src/verlet.cpp:    if (n_post_integrate) modify->post_integrate();
+src/verlet.cpp:      if (n_pre_exchange) modify->pre_exchange();
+src/verlet.cpp:      if (n_pre_neighbor) modify->pre_neighbor();
+src/verlet.cpp:    if (n_pre_force) modify->pre_force(vflag);
+src/verlet.cpp:    if (n_post_force) modify->post_force(vflag);
+src/verlet.cpp:    modify->final_integrate();
+src/verlet.cpp:    if (n_end_of_step) modify->end_of_step();
+src/verlet.cpp:  modify->post_run();
+src/displace_atoms.cpp:  if (modify->nfix_restart_peratom) 
+src/fix_ave_time.cpp:	int icompute = modify->find_compute(ids[nvalues]);
+src/fix_ave_time.cpp:	if (modify->compute[icompute]->array_flag) {
+src/fix_ave_time.cpp:	  int ncols = modify->compute[icompute]->size_array_cols;
+src/fix_ave_time.cpp:	int ifix = modify->find_fix(ids[nvalues]);
+src/fix_ave_time.cpp:	if (modify->fix[ifix]->array_flag) {
+src/fix_ave_time.cpp:	  int ncols = modify->fix[ifix]->size_array_cols;
+src/fix_ave_time.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_time.cpp:      if (argindex[i] == 0 && modify->compute[icompute]->scalar_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && modify->compute[icompute]->vector_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && argindex[i] > modify->compute[icompute]->size_vector)
+src/fix_ave_time.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_time.cpp:      if (argindex[i] == 0 && modify->compute[icompute]->vector_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && modify->compute[icompute]->array_flag == 0)
+src/fix_ave_time.cpp:	  argindex[i] > modify->compute[icompute]->size_array_cols)
+src/fix_ave_time.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_time.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->scalar_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && modify->fix[ifix]->vector_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_vector)
+src/fix_ave_time.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_time.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_time.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->vector_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && modify->fix[ifix]->array_flag == 0)
+src/fix_ave_time.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_array_cols)
+src/fix_ave_time.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_time.cpp:	int icompute = modify->find_compute(ids[i]);
+src/fix_ave_time.cpp:	if (argindex[i] == 0) length = modify->compute[icompute]->size_vector;
+src/fix_ave_time.cpp:	else length = modify->compute[icompute]->size_array_rows;
+src/fix_ave_time.cpp:	int ifix = modify->find_fix(ids[i]);
+src/fix_ave_time.cpp:	if (argindex[i] == 0) length = modify->fix[ifix]->size_vector;
+src/fix_ave_time.cpp:	else length = modify->fix[ifix]->size_array_rows;
+src/fix_ave_time.cpp:	Compute *compute = modify->compute[modify->find_compute(ids[0])];
+src/fix_ave_time.cpp:	Fix *fix = modify->fix[modify->find_fix(ids[0])];
+src/fix_ave_time.cpp:	  Compute *compute = modify->compute[modify->find_compute(ids[i])];
+src/fix_ave_time.cpp:	  Fix *fix = modify->fix[modify->find_fix(ids[i])];
+src/fix_ave_time.cpp:	Compute *compute = modify->compute[modify->find_compute(ids[0])];
+src/fix_ave_time.cpp:	Fix *fix = modify->fix[modify->find_fix(ids[0])];
+src/fix_ave_time.cpp:	  Compute *compute = modify->compute[modify->find_compute(ids[i])];
+src/fix_ave_time.cpp:	  Fix *fix = modify->fix[modify->find_fix(ids[i])];
+src/fix_ave_time.cpp:  modify->addstep_compute_all(nvalid);
+src/fix_ave_time.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_time.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_time.cpp:    modify->addstep_compute_all(nvalid);
+src/fix_ave_time.cpp:  modify->clearstep_compute();
+src/fix_ave_time.cpp:      Compute *compute = modify->compute[m];
+src/fix_ave_time.cpp:	scalar = modify->fix[m]->compute_scalar();
+src/fix_ave_time.cpp:	scalar = modify->fix[m]->compute_vector(argindex[i]-1);
+src/fix_ave_time.cpp:    modify->addstep_compute(nvalid);
+src/fix_ave_time.cpp:  modify->addstep_compute(nvalid);
+src/fix_ave_time.cpp:  modify->clearstep_compute();
+src/fix_ave_time.cpp:      Compute *compute = modify->compute[m];
+src/fix_ave_time.cpp:      Fix *fix = modify->fix[m];
+src/fix_ave_time.cpp:    modify->addstep_compute(nvalid);
+src/fix_ave_time.cpp:  modify->addstep_compute(nvalid);
+src/fix_bond_swap.cpp:  modify->add_compute(3,newarg);
+src/fix_bond_swap.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/fix_bond_swap.cpp:  int icompute = modify->find_compute(id_temp);
+src/fix_bond_swap.cpp:  temperature = modify->compute[icompute];
+src/fix_bond_swap.cpp:      modify->delete_compute(id_temp);
+src/fix_bond_swap.cpp:    int icompute = modify->find_compute(id_temp);
+src/fix_bond_swap.cpp:    temperature = modify->compute[icompute];
+src/compute_temp_deform.cpp:  for (i = 0; i < modify->nfix; i++)
+src/compute_temp_deform.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/compute_temp_deform.cpp:  for (i = 0; i < modify->nfix; i++)
+src/compute_temp_deform.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/compute_temp_deform.cpp:      if (((FixDeform *) modify->fix[i])->remapflag == X_REMAP && 
+src/compute_temp_deform.cpp:  if (i == modify->nfix && comm->me == 0)
+src/SHOCK/fix_msst.cpp:  modify->add_compute(3,newarg);
+src/SHOCK/fix_msst.cpp:  modify->add_compute(4,newarg);
+src/SHOCK/fix_msst.cpp:  modify->add_compute(3,newarg);
+src/SHOCK/fix_msst.cpp:  if (tflag) modify->delete_compute(id_temp);
+src/SHOCK/fix_msst.cpp:  if (pflag) modify->delete_compute(id_press);
+src/SHOCK/fix_msst.cpp:  if (peflag) modify->delete_compute(id_pe);
+src/SHOCK/fix_msst.cpp:  int itemp = modify->find_compute(id_temp);
+src/SHOCK/fix_msst.cpp:  int ipress = modify->find_compute(id_press);
+src/SHOCK/fix_msst.cpp:  int ipe = modify->find_compute(id_pe);
+src/SHOCK/fix_msst.cpp:  if (modify->compute[itemp]->tempflag == 0)
+src/SHOCK/fix_msst.cpp:  if (modify->compute[ipress]->pressflag == 0)
+src/SHOCK/fix_msst.cpp:  if (modify->compute[ipe]->peflag == 0)
+src/SHOCK/fix_msst.cpp:  temperature = modify->compute[itemp];
+src/SHOCK/fix_msst.cpp:  pressure = modify->compute[ipress];
+src/SHOCK/fix_msst.cpp:  pe = modify->compute[ipe];
+src/SHOCK/fix_msst.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/SHOCK/fix_msst.cpp:    if (strcmp(modify->fix[i]->style,"rigid") == 0 ||
+src/SHOCK/fix_msst.cpp:	strcmp(modify->fix[i]->style,"poems") == 0) nrigid++;
+src/SHOCK/fix_msst.cpp:    for (int i = 0; i < modify->nfix; i++)
+src/SHOCK/fix_msst.cpp:      if (strcmp(modify->fix[i]->style,"rigid") == 0 ||
+src/SHOCK/fix_msst.cpp:	  strcmp(modify->fix[i]->style,"poems") == 0) rfix[nrigid++] = i;
+src/SHOCK/fix_msst.cpp:      modify->fix[rfix[i]]->deform(0);
+src/SHOCK/fix_msst.cpp:      modify->fix[rfix[i]]->deform(1);
+src/SHOCK/fix_msst.cpp:      modify->delete_compute(id_temp);
+src/SHOCK/fix_msst.cpp:    int icompute = modify->find_compute(id_temp);
+src/SHOCK/fix_msst.cpp:    temperature = modify->compute[icompute];
+src/SHOCK/fix_msst.cpp:      modify->delete_compute(id_press);
+src/SHOCK/fix_msst.cpp:    int icompute = modify->find_compute(id_press);
+src/SHOCK/fix_msst.cpp:    pressure = modify->compute[icompute];
+src/fix_nvt_sllod.cpp:  modify->add_compute(3,newarg);
+src/fix_nvt_sllod.cpp:  for (i = 0; i < modify->nfix; i++)
+src/fix_nvt_sllod.cpp:    if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/fix_nvt_sllod.cpp:      if (((FixDeform *) modify->fix[i])->remapflag != V_REMAP)
+src/fix_nvt_sllod.cpp:  if (i == modify->nfix)
+src/GPU/fix_gpu.cpp:  if ((void*)modify->fix[0] != (void*)this)
+src/integrate.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/integrate.cpp:    if (modify->compute[i]->peflag) nelist_global++;
+src/integrate.cpp:    if (modify->compute[i]->peatomflag) nelist_atom++;
+src/integrate.cpp:    if (modify->compute[i]->pressflag) nvlist_global++;
+src/integrate.cpp:    if (modify->compute[i]->pressatomflag) nvlist_atom++;
+src/integrate.cpp:  for (int i = 0; i < modify->ncompute; i++) {
+src/integrate.cpp:    if (modify->compute[i]->peflag)
+src/integrate.cpp:      elist_global[nelist_global++] = modify->compute[i];
+src/integrate.cpp:    if (modify->compute[i]->peatomflag)
+src/integrate.cpp:      elist_atom[nelist_atom++] = modify->compute[i];
+src/integrate.cpp:    if (modify->compute[i]->pressflag)
+src/integrate.cpp:      vlist_global[nvlist_global++] = modify->compute[i];
+src/integrate.cpp:    if (modify->compute[i]->pressatomflag)
+src/integrate.cpp:      vlist_atom[nvlist_atom++] = modify->compute[i];
+src/compute_ke_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/compute_ke_atom.cpp:    if (strcmp(modify->compute[i]->style,"ke/atom") == 0) count++;
+src/thermo.cpp:    icompute = modify->find_compute(id_compute[i]);
+src/thermo.cpp:    computes[i] = modify->compute[icompute];
+src/thermo.cpp:    ifix = modify->find_fix(id_fix[i]);
+src/thermo.cpp:    fixes[i] = modify->fix[ifix];
+src/thermo.cpp:      int icompute = modify->find_compute(arg[iarg+1]);
+src/thermo.cpp:      temperature = modify->compute[icompute];
+src/thermo.cpp:	icompute = modify->find_compute(id_compute[index_press_scalar]);
+src/thermo.cpp:	icompute = modify->find_compute(id_compute[index_press_vector]);
+src/thermo.cpp:      } else icompute = modify->find_compute((char *) "thermo_press");
+src/thermo.cpp:      modify->compute[icompute]->reset_extra_compute_fix(arg[iarg+1]);
+src/thermo.cpp:      int icompute = modify->find_compute(arg[iarg+1]);
+src/thermo.cpp:      pressure = modify->compute[icompute];
+src/thermo.cpp:	n = modify->find_compute(id);
+src/thermo.cpp:	if (argindex1[nfield] == 0 && modify->compute[n]->scalar_flag == 0)
+src/thermo.cpp:	  if (modify->compute[n]->vector_flag == 0)
+src/thermo.cpp:	  if (argindex1[nfield] > modify->compute[n]->size_vector)
+src/thermo.cpp:	  if (modify->compute[n]->array_flag == 0)
+src/thermo.cpp:	  if (argindex1[nfield] > modify->compute[n]->size_array_rows ||
+src/thermo.cpp:	      argindex2[nfield] > modify->compute[n]->size_array_cols)
+src/thermo.cpp:	n = modify->find_fix(id);
+src/thermo.cpp:	if (argindex1[nfield] == 0 && modify->fix[n]->scalar_flag == 0)
+src/thermo.cpp:	  if (modify->fix[n]->vector_flag == 0)
+src/thermo.cpp:	  if (argindex1[nfield] > modify->fix[n]->size_vector)
+src/thermo.cpp:	  if (modify->fix[n]->array_flag == 0)
+src/thermo.cpp:	  if (argindex1[nfield] > modify->fix[n]->size_array_rows ||
+src/thermo.cpp:	      argindex2[nfield] > modify->fix[n]->size_array_cols)
+src/fix_ave_spatial.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_spatial.cpp:      if (modify->compute[icompute]->peratom_flag == 0)
+src/fix_ave_spatial.cpp:	  modify->compute[icompute]->size_peratom_cols != 0)
+src/fix_ave_spatial.cpp:      if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/fix_ave_spatial.cpp:	  argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/fix_ave_spatial.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_spatial.cpp:      if (modify->fix[ifix]->peratom_flag == 0)
+src/fix_ave_spatial.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols != 0)
+src/fix_ave_spatial.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/fix_ave_spatial.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/fix_ave_spatial.cpp:  modify->addstep_compute_all(nvalid);
+src/fix_ave_spatial.cpp:      int icompute = modify->find_compute(ids[m]);
+src/fix_ave_spatial.cpp:      int ifix = modify->find_fix(ids[m]);
+src/fix_ave_spatial.cpp:      if (nevery % modify->fix[ifix]->peratom_freq)
+src/fix_ave_spatial.cpp:    modify->addstep_compute_all(nvalid);
+src/fix_ave_spatial.cpp:  modify->clearstep_compute();
+src/fix_ave_spatial.cpp:      Compute *compute = modify->compute[n];
+src/fix_ave_spatial.cpp:      double *vector = modify->fix[n]->vector_atom;
+src/fix_ave_spatial.cpp:      double **array = modify->fix[n]->array_atom;
+src/fix_ave_spatial.cpp:    modify->addstep_compute(nvalid);
+src/fix_ave_spatial.cpp:  modify->addstep_compute(nvalid);
+src/fix_wall_reflect.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/fix_wall_reflect.cpp:    if (modify->fix[i]->rigid_flag) nrigid++;
+src/fix_wall_reflect.cpp:  if (varflag) modify->clearstep_compute();
+src/fix_wall_reflect.cpp:  if (varflag) modify->addstep_compute(update->ntimestep + 1);
+src/SRD/fix_wall_srd.cpp:  for (int m = 0; m < modify->nfix; m++)
+src/SRD/fix_wall_srd.cpp:    if (strcmp(modify->fix[m]->style,"srd") == 0) flag = 1;
+src/SRD/fix_wall_srd.cpp:  if (varflag) modify->clearstep_compute();
+src/SRD/fix_wall_srd.cpp:  if (varflag) modify->addstep_compute(update->ntimestep + 1);
+src/SRD/fix_srd.cpp:  for (int m = 0; m < modify->nfix; m++) {
+src/SRD/fix_srd.cpp:    if (strcmp(modify->fix[m]->style,"wall/srd") == 0) {
+src/SRD/fix_srd.cpp:      wallfix = (FixWallSRD *) modify->fix[m];
+src/SRD/fix_srd.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/SRD/fix_srd.cpp:    if (modify->fix[i]->box_change) {
+src/SRD/fix_srd.cpp:      if (modify->fix[i]->box_change_size) change_size = 1;
+src/SRD/fix_srd.cpp:      if (modify->fix[i]->box_change_shape) change_shape = 1;
+src/SRD/fix_srd.cpp:      if (strcmp(modify->fix[i]->style,"deform") == 0) {
+src/SRD/fix_srd.cpp:	FixDeform *deform = (FixDeform *) modify->fix[i];
+src/compute_cna_atom.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/compute_cna_atom.cpp:    if (strcmp(modify->compute[i]->style,"cna/atom") == 0) count++;
+src/fix_nph.cpp:  modify->add_compute(3,newarg);
+src/fix_nph.cpp:  modify->add_compute(4,newarg);
+src/DIPOLE/atom_vec_dipole.cpp:      modify->fix[atom->extra_grow[iextra]]->grow_arrays(nmax);
+src/DIPOLE/atom_vec_dipole.cpp:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+src/DIPOLE/atom_vec_dipole.cpp:      m += modify->fix[atom->extra_grow[iextra]]->pack_exchange(i,&buf[m]);
+src/DIPOLE/atom_vec_dipole.cpp:      m += modify->fix[atom->extra_grow[iextra]]->
+src/DIPOLE/atom_vec_dipole.cpp:	n += modify->fix[atom->extra_restart[iextra]]->size_restart(i);
+src/DIPOLE/atom_vec_dipole.cpp:      m += modify->fix[atom->extra_restart[iextra]]->pack_restart(i,&buf[m]);
+src/fix_ave_histo.cpp:	int icompute = modify->find_compute(ids[nvalues]);
+src/fix_ave_histo.cpp:	if (modify->compute[icompute]->array_flag) {
+src/fix_ave_histo.cpp:	  int ncols = modify->compute[icompute]->size_array_cols;
+src/fix_ave_histo.cpp:	int ifix = modify->find_fix(ids[nvalues]);
+src/fix_ave_histo.cpp:	if (modify->fix[ifix]->array_flag) {
+src/fix_ave_histo.cpp:	  int ncols = modify->fix[ifix]->size_array_cols;
+src/fix_ave_histo.cpp:      Compute *compute = modify->compute[modify->find_compute(ids[0])];
+src/fix_ave_histo.cpp:      Fix *fix = modify->fix[modify->find_fix(ids[0])];
+src/fix_ave_histo.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_histo.cpp:      if (argindex[i] == 0 && modify->compute[icompute]->scalar_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->compute[icompute]->vector_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && argindex[i] > modify->compute[icompute]->size_vector)
+src/fix_ave_histo.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_histo.cpp:      if (argindex[i] == 0 && modify->compute[icompute]->vector_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->compute[icompute]->array_flag == 0)
+src/fix_ave_histo.cpp:	  argindex[i] > modify->compute[icompute]->size_array_cols)
+src/fix_ave_histo.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_histo.cpp:      if (modify->compute[icompute]->peratom_flag == 0)
+src/fix_ave_histo.cpp:	  modify->compute[icompute]->size_peratom_cols != 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/fix_ave_histo.cpp:	  argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/fix_ave_histo.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_histo.cpp:      if (modify->compute[icompute]->local_flag == 0)
+src/fix_ave_histo.cpp:	  modify->compute[icompute]->size_local_cols != 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->compute[icompute]->size_local_cols == 0)
+src/fix_ave_histo.cpp:	  argindex[i] > modify->compute[icompute]->size_local_cols)
+src/fix_ave_histo.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_histo.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->scalar_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->fix[ifix]->vector_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_vector)
+src/fix_ave_histo.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_histo.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_histo.cpp:      if (argindex[i] == 0 && modify->fix[ifix]->vector_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->fix[ifix]->array_flag == 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && argindex[i] > modify->fix[ifix]->size_array_cols)
+src/fix_ave_histo.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_histo.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_histo.cpp:      if (modify->fix[ifix]->peratom_flag == 0)
+src/fix_ave_histo.cpp:	  modify->fix[ifix]->size_peratom_cols != 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/fix_ave_histo.cpp:	  argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/fix_ave_histo.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_histo.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_histo.cpp:      if (modify->fix[ifix]->local_flag == 0)
+src/fix_ave_histo.cpp:	  modify->fix[ifix]->size_local_cols != 0)
+src/fix_ave_histo.cpp:      if (argindex[i] && modify->fix[ifix]->size_local_cols == 0)
+src/fix_ave_histo.cpp:	  argindex[i] > modify->fix[ifix]->size_local_cols)
+src/fix_ave_histo.cpp:      if (nevery % modify->fix[ifix]->global_freq)
+src/fix_ave_histo.cpp:  modify->addstep_compute_all(nvalid);
+src/fix_ave_histo.cpp:      int icompute = modify->find_compute(ids[i]);
+src/fix_ave_histo.cpp:      int ifix = modify->find_fix(ids[i]);
+src/fix_ave_histo.cpp:    modify->addstep_compute_all(nvalid);
+src/fix_ave_histo.cpp:  modify->clearstep_compute();
+src/fix_ave_histo.cpp:      Compute *compute = modify->compute[m];
+src/fix_ave_histo.cpp:      Fix *fix = modify->fix[m];
+src/fix_ave_histo.cpp:    modify->addstep_compute(nvalid);
+src/fix_ave_histo.cpp:  modify->addstep_compute(nvalid);
+src/read_restart.cpp:  int nextra = modify->read_restart(fp);
+src/read_restart.cpp:      sprintf(fixextra,"%d",modify->nfix_restart_peratom);
+src/read_restart.cpp:      modify->add_fix(5,newarg);
+src/read_restart.cpp:      int ifix = modify->find_fix("_read_restart");
+src/read_restart.cpp:      FixReadRestart *fix = (FixReadRestart *) modify->fix[ifix];
+src/read_restart.cpp:      modify->delete_fix("_read_restart");
+src/input.cpp:  modify->add_compute(narg,arg);
+src/input.cpp:  modify->modify_compute(narg,arg);
+src/input.cpp:  for (int i = 0; i < modify->ncompute; i++)
+src/input.cpp:    modify->compute[i]->reset_extra_dof();
+src/input.cpp:  modify->add_fix(narg,arg);
+src/input.cpp:  modify->modify_fix(narg,arg);
+src/input.cpp:  modify->delete_compute(arg[0]);
+src/input.cpp:  modify->delete_fix(arg[0]);
+src/compute_reduce.cpp:      int icompute = modify->find_compute(ids[i]);
+src/compute_reduce.cpp:      if (modify->compute[icompute]->peratom_flag) {
+src/compute_reduce.cpp:	    modify->compute[icompute]->size_peratom_cols != 0)
+src/compute_reduce.cpp:	if (argindex[i] && modify->compute[icompute]->size_peratom_cols == 0)
+src/compute_reduce.cpp:	    argindex[i] > modify->compute[icompute]->size_peratom_cols)
+src/compute_reduce.cpp:      } else if (modify->compute[icompute]->local_flag) {
+src/compute_reduce.cpp:	    modify->compute[icompute]->size_local_cols != 0)
+src/compute_reduce.cpp:	if (argindex[i] && modify->compute[icompute]->size_local_cols == 0)
+src/compute_reduce.cpp:	    argindex[i] > modify->compute[icompute]->size_local_cols)
+src/compute_reduce.cpp:      int ifix = modify->find_fix(ids[i]);
+src/compute_reduce.cpp:      if (modify->fix[ifix]->peratom_flag) {
+src/compute_reduce.cpp:	    modify->fix[ifix]->size_peratom_cols != 0)
+src/compute_reduce.cpp:	if (argindex[i] && modify->fix[ifix]->size_peratom_cols == 0)
+src/compute_reduce.cpp:	    argindex[i] > modify->fix[ifix]->size_peratom_cols)
+src/compute_reduce.cpp:      } else if (modify->fix[ifix]->local_flag) {
+src/compute_reduce.cpp:	    modify->fix[ifix]->size_local_cols != 0)
+src/compute_reduce.cpp:	if (argindex[i] && modify->fix[ifix]->size_local_cols == 0)
+src/compute_reduce.cpp:	    argindex[i] > modify->fix[ifix]->size_local_cols)
+src/compute_reduce.cpp:      int icompute = modify->find_compute(ids[m]);
+src/compute_reduce.cpp:      int ifix = modify->find_fix(ids[m]);
+src/compute_reduce.cpp:    Compute *compute = modify->compute[vidx];
+src/compute_reduce.cpp:    if (update->ntimestep % modify->fix[vidx]->peratom_freq)
+src/compute_reduce.cpp:    Fix *fix = modify->fix[vidx];
+src/compute_reduce.cpp:    Compute *compute = modify->compute[vidx];
+src/compute_reduce.cpp:    Fix *fix = modify->fix[vidx];
+src/compute_msd.cpp:  if (comflag) modify->add_fix(9,newarg);
+src/compute_msd.cpp:  else modify->add_fix(7,newarg);
+src/compute_msd.cpp:  if (modify->nfix) modify->delete_fix(id_fix);
+src/compute_msd.cpp:  int ifix = modify->find_fix(id_fix);
+src/compute_msd.cpp:  fix = modify->fix[ifix];
+src/displace_box.cpp:  if (modify->nfix_restart_peratom) 
+src/compute_temp_profile.cpp:  for (int i = 0; i < modify->nfix; i++)
+src/compute_temp_profile.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/compute_temp_sphere.cpp:    i = modify->find_compute(id_bias);
+src/compute_temp_sphere.cpp:    tbias = modify->compute[i];
+src/compute_temp_sphere.cpp:  for (i = 0; i < modify->nfix; i++)
+src/compute_temp_sphere.cpp:    fix_dof += modify->fix[i]->dof(igroup);
+src/dump_local.cpp:    icompute = modify->find_compute(id_compute[i]);
+src/dump_local.cpp:    compute[i] = modify->compute[icompute];
+src/dump_local.cpp:    ifix = modify->find_fix(id_fix[i]);
+src/dump_local.cpp:    fix[i] = modify->fix[ifix];
+src/dump_local.cpp:    if (nevery % modify->fix[ifix]->local_freq)
+src/dump_local.cpp:      n = modify->find_compute(suffix);
+src/dump_local.cpp:      if (modify->compute[n]->local_flag == 0)
+src/dump_local.cpp:      if (argindex[i] == 0 && modify->compute[n]->size_local_cols > 0)
+src/dump_local.cpp:      if (argindex[i] > 0 && modify->compute[n]->size_local_cols == 0)
+src/dump_local.cpp:	  argindex[i] > modify->compute[n]->size_local_cols)
+src/dump_local.cpp:      n = modify->find_fix(suffix);
+src/dump_local.cpp:      if (modify->fix[n]->local_flag == 0)
+src/dump_local.cpp:      if (argindex[i] == 0 && modify->fix[n]->size_local_cols > 0)
+src/dump_local.cpp:      if (argindex[i] > 0 && modify->fix[n]->size_local_cols == 0)
+src/dump_local.cpp:	  argindex[i] > modify->fix[n]->size_local_cols)

@@ -1,0 +1,2 @@
+#timestep	entry	ekin_upper:nbpoints	ekin_upper:EKin	ekin_upper:EKin_x	ekin_upper:EKin_y	ekin_upper:EKin_z	
+200	0	7.09900e+03	1.09430e-04	4.92415e-05	4.93001e-05	1.08884e-05	

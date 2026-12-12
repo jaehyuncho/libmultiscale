@@ -1,0 +1,5 @@
+heat standard [
+     density = 32.4382 # g/mol/A
+     capacity = 4.98770199362e-05 # kcal/g/K
+     conductivity = 0.01877317 0 0 0 0.01877317 0 0 0 0.01877317 # k = 11.60326897 A^2/fs * 32.4382 g/mol/A * 4.98770199362e-05 kcal/mol/(g/mol)/K = 0.01877317 A^2/fs * g/mol/A * kcal/g/K = 0.01877317 A * kcal/mol/fs/K
+]

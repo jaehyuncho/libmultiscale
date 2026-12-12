@@ -1,0 +1,7 @@
+Section MultiScale RealUnits
+
+COM DISTRIBUTED
+PROCESSORS fe $NPROC
+
+INCLUDE test_static.config MultiScale
+endSection

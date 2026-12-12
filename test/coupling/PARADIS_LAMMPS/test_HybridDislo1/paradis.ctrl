@@ -1,0 +1,46 @@
+## DO NOT MODIFY THIS FILE, IT IS AUTOMATICALLY GENERATED AND MODIFICATIONS WILL BE LOST UNNOTICED
+dirname =   "tests"
+Rijmfile =   "Rijm.cube.out"
+RijmPBCfile =   "RijmPBC.cube.out"
+numXdoms =   1
+numYdoms =   1
+numZdoms =   1
+numXcells =   4
+numYcells =   4
+numZcells =   4
+maxstep =   500
+remeshRule =   2
+# minSeg =   2.000000e+02
+minSeg =   2
+# maxSeg =   2.000000e+03
+maxSeg =   10
+timestepIntegrator =   "trapezoidtimestep"
+#rTol =   5.000000e-01
+# rc =   2.041241e+01
+rc =   2.041241e-01
+# Ecore =   5.502262e+10 // R_c has been divided by 100, so Ecore divided by 100^2?
+#Ecore =   5.502262e+06
+shearModulus =   1.300000e+11
+pois = +3.250621346085783e-01
+burgMag =   3.18421500000000e-10
+TempK =   0.000000e+02
+MobScrew =   10
+MobEdge =   10
+MobClimb =   0.000000e-04  #I deliberately killed climb, however, shouldn't do it anyway
+# mobilityLaw =   "BCC_0"
+mobilityLaw =   "FCC_0"
+loadType =   0
+edotdir = [
+  1.949730e-05
+  2.755186e-06
+  1.000000e+00
+  ]
+eRate =   1.000000e+04
+appliedStress = [
+  0.000000e+00
+  0.000000e+00
+  0.000000e+00
+  0.000000e+00
+  0.000000e+00
+  0.000000e+00
+  ]

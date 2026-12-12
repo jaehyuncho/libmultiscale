@@ -1,0 +1,65 @@
+units		real
+
+variable 	epsilon equal 1.3641211104312093062*0.92
+variable 	sigma equal 2.5400008365880643002
+variable 	rcut equal 3.89461293159
+variable 	latsize equal "4.0320*sqrt(2)/2"
+variable 	mass equal 26.98153860
+
+variable 	r0 equal "4.0320*sqrt(2)/2"
+variable 	twoPowerTwoThird equal 1.58740105196819947475
+variable 	elasticStiffness equal "36*v_epsilon*v_twoPowerTwoThird/v_sigma/v_sigma"
+
+variable	xmin equal -30/2
+variable	xmax equal 30/2
+variable	ymin equal -300/2
+variable	ymax equal 300/2
+variable	zmin equal 0
+variable	zmax equal 1
+
+variable	boundX equal 40
+variable	boundY equal 40
+variable	bridX equal 20
+variable	bridY equal 20
+
+variable	Lxmin equal v_xmin-v_boundX
+variable	Lxmax equal v_xmax+v_boundX
+variable	Lymin equal v_ymin-v_boundY
+variable	Lymax equal v_ymax+v_boundY
+
+dimension       2
+atom_style      atomic
+boundary        p s p
+#processors		16 1 3
+
+lattice		hex ${latsize} origin 0.25 0.25 0
+region		box block ${Lxmin} ${Lxmax} ${Lymin} ${Lymax} ${zmin} ${zmax}
+create_box  	1 box
+create_atoms    1 region box
+mass            * ${mass}
+
+###################################################
+#deformable substrate
+region		substrate block ${xmin} ${xmax} ${ymin} 0 ${zmin} ${zmax}
+
+
+# Define pair styles
+pair_style      k/req ${rcut}
+pair_coeff      * * ${elasticStiffness} ${r0}
+
+##define atom groups##
+#group		newtonworkpiece region substrate
+
+##setting of the workpiece atoms to an initial room temperature of 0.0 Kelvin
+#velocity     	newtonworkpiece create 0 4928459 dist uniform
+
+neighbor    	0.3 bin
+neigh_modify    delay 1
+
+fix		2 all enforce2d
+
+# reporting some thermodynamic stuff
+#thermo_style    multi
+#thermo          250
+
+fix     	a all nve

@@ -1,0 +1,7 @@
+material elastic [
+	 name = nimporte
+	 rho = 1.6465129043044597  #gramm/mol/Å^3
+	 E   = 0.42442264461332484984 # eV/Å^3
+	 nu  = 0.3068034044
+]
+

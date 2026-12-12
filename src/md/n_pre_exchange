@@ -1,0 +1,46 @@
+lammps/domain_lammps.cc~:  UInt ncompute = this->modify->ncompute;
+lammps/domain_lammps.cc~:      new ComputeLammps<LAMMPS_NS::Compute>(*(this->modify->compute[i]),
+lammps/domain_lammps.cc~:  UInt nfix = this->modify->nfix;
+lammps/domain_lammps.cc~:      new ComputeLammps<LAMMPS_NS::Fix>(*(this->modify->fix[i]),
+lammps/domain_lammps.cc~:    if (modify->n_pre_exchange) modify->pre_exchange();
+lammps/domain_lammps.cc~:    if (modify->n_pre_neighbor) modify->pre_neighbor();
+lammps/domain_lammps.cc~:    if (modify->n_pre_exchange) modify->pre_exchange();
+lammps/domain_lammps.cc~:    if (modify->n_pre_neighbor) modify->pre_neighbor();
+lammps/domain_lammps.cc~:  for (int i = 0; i < modify->ncompute; i++) {
+lammps/domain_lammps.cc~:    modify->compute[i]->invoked_scalar = -1;
+lammps/domain_lammps.cc~:    modify->compute[i]->invoked_vector = -1;
+lammps/domain_lammps.cc~:    modify->compute[i]->invoked_array = -1;
+lammps/domain_lammps.cc~:    modify->compute[i]->invoked_peratom = -1;
+lammps/domain_lammps.cc~:    modify->compute[i]->invoked_local = -1;
+lammps/domain_lammps.cc~:    //modify->compute[i]->eflag_global = -1;
+lammps/domain_lammps.cc~:  for (int i = 0; i < modify->nfix; ++i)
+lammps/domain_lammps.cc~:    modify->fix[i]->init();
+lammps/domain_lammps.cc~:  this->modify->initial_integrate(0);
+lammps/domain_lammps.cc:  UInt ncompute = this->modify->ncompute;
+lammps/domain_lammps.cc:      new ComputeLammps<LAMMPS_NS::Compute>(*(this->modify->compute[i]),
+lammps/domain_lammps.cc:  UInt nfix = this->modify->nfix;
+lammps/domain_lammps.cc:      new ComputeLammps<LAMMPS_NS::Fix>(*(this->modify->fix[i]),
+lammps/domain_lammps.cc:    if (modify->n_pre_exchange) modify->pre_exchange();
+lammps/domain_lammps.cc:    if (modify->n_pre_neighbor) modify->pre_neighbor();
+lammps/domain_lammps.cc:    if (modify->n_pre_exchange) modify->pre_exchange();
+lammps/domain_lammps.cc:    if (modify->n_pre_neighbor) modify->pre_neighbor();
+lammps/domain_lammps.cc:  for (int i = 0; i < modify->ncompute; i++) {
+lammps/domain_lammps.cc:    modify->compute[i]->invoked_scalar = -1;
+lammps/domain_lammps.cc:    modify->compute[i]->invoked_vector = -1;
+lammps/domain_lammps.cc:    modify->compute[i]->invoked_array = -1;
+lammps/domain_lammps.cc:    modify->compute[i]->invoked_peratom = -1;
+lammps/domain_lammps.cc:    modify->compute[i]->invoked_local = -1;
+lammps/domain_lammps.cc:    //modify->compute[i]->eflag_global = -1;
+lammps/domain_lammps.cc:  for (int i = 0; i < modify->nfix; ++i)
+lammps/domain_lammps.cc:    modify->fix[i]->init();
+lammps/domain_lammps_minimize.cc:  //this->modify->initial_integrate(0);
+lammps/domain_lammps_minimize.cc:  if (this->modify->n_post_force) this->modify->post_force(vflag);
+lammps/domain_lammps_dynamic.cc:  this->modify->initial_integrate(0);
+lammps/domain_lammps_dynamic.cc:  this->modify->final_integrate();
+lammps/domain_lammps_dynamic.cc:  if (this->modify->n_end_of_step) this->modify->end_of_step();
+lammps/domain_lammps_dynamic.cc:  if (this->modify->n_pre_force) this->modify->pre_force(vflag);
+lammps/domain_lammps_dynamic.cc:  if (this->modify->n_post_force) this->modify->post_force(vflag);
+lammps/epot_hook.cc:  if (lammps_object->modify->n_pre_force) lammps_object->modify->pre_force(0);
+lammps/epot_hook.cc:  if (lammps_object->modify->n_post_force) lammps_object->modify->post_force(0);
+lammps/import_lammps.cc:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);
+lammps/import_lammps.cc~:      modify->fix[atom->extra_grow[iextra]]->copy_arrays(i,j);

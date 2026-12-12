@@ -1,0 +1,1 @@
+#define LAMMPS_VERSION "18 Mar 2011"

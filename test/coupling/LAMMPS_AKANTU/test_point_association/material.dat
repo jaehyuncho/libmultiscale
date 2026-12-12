@@ -1,0 +1,7 @@
+material elastic [
+	 name = aluminum-film-0K-LJ
+	 rho = 3.8328782856654173045   # density in g/mol/A^2
+	 E   = 9.787425749   # young's in kcal/mol/A^3
+	 nu  = 0.4    # poisson's ratio
+]
+

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   width="400"
+   height="400"
+   id="svg2"
+   version="1.1"
+   inkscape:version="0.48.3.1 r9886"
+   sodipodi:docname="geom-circle-hole1d.svg">
+  <defs
+     id="defs4" />
+  <sodipodi:namedview
+     id="base"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageopacity="0.0"
+     inkscape:pageshadow="2"
+     inkscape:zoom="0.49497475"
+     inkscape:cx="42.659813"
+     inkscape:cy="552.63245"
+     inkscape:document-units="px"
+     inkscape:current-layer="layer1"
+     showgrid="false"
+     inkscape:window-width="1680"
+     inkscape:window-height="1030"
+     inkscape:window-x="1677"
+     inkscape:window-y="-3"
+     inkscape:window-maximized="1" />
+  <metadata
+     id="metadata7">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(0,-652.36218)">
+    <path
+       style="fill:#00000a;fill-opacity:1;fill-rule:nonzero;stroke:none"
+       d="m 197.98871,664.47637 c -103.76788,0 -187.875,83.66501 -187.875,186.875 0,103.20999 84.10712,186.87503 187.875,186.87503 103.76788,0 187.875,-83.66504 187.875,-186.87503 l 0,-0.21875 C 385.75328,748.0004 301.67846,664.47637 197.98871,664.47637 z m -0.34375,115.75 c 41.02992,0 74.30005,33.06569 74.34375,73.875 l 0,0.0625 c 0,40.84008 -33.28291,73.9375 -74.34375,73.9375 -41.06084,0 -74.34375,-33.09742 -74.34375,-73.9375 0,-40.84008 33.28291,-73.9375 74.34375,-73.9375 z"
+       id="path3007"
+       inkscape:connector-curvature="0" />
+  </g>
+</svg>

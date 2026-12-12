@@ -1,0 +1,19 @@
+# build trees
+build/
+build_*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+
+# editor / OS junk
+*~
+*.swp
+.DS_Store
+
+# compiled objects
+*.o
+*.a
+*.so
+
+# ParaDiS (LLNL) is not redistributed here; provide it locally
+third-party/paradis/

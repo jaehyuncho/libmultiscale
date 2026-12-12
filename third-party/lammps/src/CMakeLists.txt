@@ -1,0 +1,63 @@
+set(LAMMPS_ARCH ${CMAKE_CXX_COMPILER_ID} CACHE STRING "architecture description to name lammps binaries")
+
+file(GLOB SRC_FILES "*.cpp")
+file(GLOB HEADER_FILES "*.h")
+
+list(REMOVE_ITEM SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
+
+set(LOCAL_LAMMPS_INCLUDE_DIRS ${LAMMPS_INCLUDE_DIRS})
+
+if (LAMMPS_COLLECT_FORCES)
+  add_definitions(-DLAMMPS_COLLECT_FORCES)
+endif(LAMMPS_COLLECT_FORCES)
+
+if (LAMMPS_MEAM)
+  list(REMOVE_ITEM SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/pair_meam.cpp)
+  list(APPEND SRC_FILES MEAM/pair_meam.cpp)
+  list(APPEND HEADER_FILES MEAM/pair_meam.h)
+  list(APPEND LOCAL_LAMMPS_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/MEAM)
+  list(APPEND LAMMPS_EXTERNAL_LIBRARIES meam)
+  list(APPEND LAMMPS_EXTRA_TARGET meam)
+endif (LAMMPS_MEAM)
+
+#message(${SRC_FILES})
+
+list(APPEND LOCAL_LAMMPS_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR})
+
+include_directories(${LOCAL_LAMMPS_INCLUDE_DIRS})
+
+add_library(lmp_${LAMMPS_ARCH} ${SRC_FILES})
+
+add_executable(lammps_${LAMMPS_ARCH} main.cpp)
+
+target_link_libraries(lmp_${LAMMPS_ARCH} ${LAMMPS_EXTERNAL_LIBRARIES})
+target_link_libraries(lammps_${LAMMPS_ARCH} lmp_${LAMMPS_ARCH})
+
+
+set (STYLE_FILE ${CMAKE_CURRENT_SOURCE_DIR}/style_atom.h)
+add_custom_command(
+  OUTPUT ${STYLE_FILE}
+  COMMAND sh ./Make.sh style
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+
+add_custom_target(style_target DEPENDS ${STYLE_FILE})
+add_dependencies(lmp_${LAMMPS_ARCH} style_target)
+add_dependencies(lammps_${LAMMPS_ARCH} style_target)
+
+set_target_properties(lammps_${LAMMPS_ARCH} PROPERTIES OUTPUT_NAME lmp_${LAMMPS_ARCH})
+set_target_properties(lmp_${LAMMPS_ARCH} PROPERTIES PUBLIC_HEADER "${HEADER_FILES}")
+
+export(TARGETS lammps_${LAMMPS_ARCH} lmp_${LAMMPS_ARCH} ${LAMMPS_EXTRA_TARGET}
+  FILE "${PROJECT_BINARY_DIR}/LAMMPSDepends.cmake")
+export(PACKAGE LAMMPS)
+
+install(TARGETS lmp_${LAMMPS_ARCH} lammps_${LAMMPS_ARCH}
+  EXPORT ${LAMMPS_TARGETS_EXPORT}
+  LIBRARY DESTINATION lib COMPONENT shlib
+  ARCHIVE DESTINATION lib COMPONENT shlib
+  PUBLIC_HEADER DESTINATION include/lammps COMPONENT dev
+  RUNTIME DESTINATION bin
+  )
+
+set(LAMMPS_INCLUDE_DIRS ${LOCAL_LAMMPS_INCLUDE_DIRS} PARENT_SCOPE)

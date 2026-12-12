@@ -1,0 +1,8 @@
+Section MultiScale AtomsUnits
+
+COM DISTRIBUTED 
+PROCESSORS md $NPROC
+
+INCLUDE test_2D_Impulse.config MultiScale 
+endSection
+

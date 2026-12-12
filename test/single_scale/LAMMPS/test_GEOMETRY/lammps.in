@@ -1,0 +1,31 @@
+#parameters for aluminum (E=68GPa nu=0.4) at 0K first neighbor interaction
+#define the LJ parameters
+variable epsilon equal 1.3641211104312093062*0.92
+variable sigma equal 2.5400008365880643002
+variable rcut equal 3.89461293159
+variable latsize equal "4.0320*sqrt(2)/2"
+variable mass equal 26.98153860
+variable elasticStiffness equal "12.082988860820660663*0.92"
+variable r0 equal ${latsize}
+
+# Assign masses
+variable mass equal 26.98153860
+mass            * ${mass}
+
+
+
+# Define pair styles
+pair_style	k/req ${rcut}
+pair_coeff      * * ${elasticStiffness} ${r0}
+#variable elasticStiffness equal "12.082988860820660663*0.92"
+#variable r0 equal ${latsize}
+#pair_style	lj/cut ${rcut}
+#pair_coeff      * * ${epsilon} ${sigma}
+
+# Some computation settings for the neighbor lists
+neigh_modify	delay 1
+
+# Do the actual integration
+fix		1 all nve
+
+

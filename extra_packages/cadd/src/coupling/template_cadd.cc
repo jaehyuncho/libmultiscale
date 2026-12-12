@@ -1,0 +1,2956 @@
+/**
+ * @file   template_cadd.cc
+ *
+ * @author Guillaume Anciaux <guillaume.anciaux@epfl.ch>
+ * @author Till Junge <till.junge@epfl.ch>
+ * @author Jaehyun Cho <jaehyun.cho@epfl.ch>
+ *
+ * @date   Thu Sep 18 14:51:07 2014
+ *
+ * @brief  Simple CADD-like coupler
+ *
+ * @section LICENSE
+ *
+ * Copyright (©) 2010-2011 EPFL (Ecole Polytechnique Fédérale de Lausanne)
+ * Laboratory (LSMS - Laboratoire de Simulation en Mécanique des Solides)
+ *
+ * LibMultiScale is free  software: you can redistribute it and/or  modify it under the
+ * terms  of the  GNU Lesser  General Public  License as  published by  the Free
+ * Software Foundation, either version 3 of the License, or (at your option) any
+ * later version.
+ *
+ * LibMultiScale is  distributed in the  hope that it  will be useful, but  WITHOUT ANY
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+ * A  PARTICULAR PURPOSE. See  the GNU  Lesser General  Public License  for more
+ * details.
+ *
+ * You should  have received  a copy  of the GNU  Lesser General  Public License
+ * along with LibMultiScale. If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#define TIMER
+#include "lm_common.hh"
+#include "template_cadd.hh"
+#include "lib_bridging.hh"
+#include <fstream>
+#include <cmath>
+#include <assert.h>
+#include <unistd.h>
+#include <algorithm>
+#include <vector>
+#include <utility> 
+#include <iomanip>
+
+#include "mpi.h"
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+#include "geometry_manager.hh"
+#include "reference_manager_interface.hh"
+#include "filter_manager.hh"
+#include "compute_extract.hh"
+#include "container_mesh.hh"
+
+#include "domain_dd_interface.hh"
+#include "ref_point_data.hh"
+#include "communicator.hh"
+/* -------------------------------------------------------------------------- */
+__BEGIN_LIBMULTISCALE__
+
+typedef std::pair<double, double> point;
+const unsigned int dim = 2;
+
+template<typename base>
+void alloc(base**& table, base*& container, unsigned int nrows, unsigned int stride)
+{
+  table = new base*[nrows];
+  container = new base[stride*nrows];
+  for (unsigned int i = 0; i < nrows; ++i) {
+    table[i] = container+i*stride;
+  }
+ 
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::init(){
+  IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
+  Geometry* md  = GeometryManager::getManager().getGeometry(this->md_geom);
+
+  if (!dynamic_cast<Cube*>(md)) LM_FATAL("md geometry must be a cube");
+  Cube & md_cube = dynamic_cast<Cube&>(*md);
+  this->md_xrange0[0] = md_cube.getXmin()[0]; 
+  this->md_xrange0[1] = md_cube.getXmax()[0];
+  this->md_yrange0[0] = md_cube.getXmin()[1]; 
+  this->md_yrange0[1] = md_cube.getXmax()[1];
+  this->md_zrange0[0] = md_cube.getXmin()[2]; 
+  this->md_zrange0[1] = md_cube.getXmax()[2];
+  // Check with md box length defined in LAMMPS?
+
+  Geometry* dd  = GeometryManager::getManager().getGeometry(dd_geom);
+  if (!dynamic_cast<Cube*>(dd)) LM_FATAL("dd geometry must be a cube");
+  Cube & dd_cube = dynamic_cast<Cube&>(*dd);
+  this->dd_xrange[0] = dd_cube.getXmin()[0]; 
+  this->dd_xrange[1] = dd_cube.getXmax()[0];
+  this->dd_yrange[0] = dd_cube.getXmin()[1]; 
+  this->dd_yrange[1] = dd_cube.getXmax()[1];
+  this->dd_zrange[0] = dd_cube.getXmin()[2]; 
+  this->dd_zrange[1] = dd_cube.getXmax()[2];
+
+  this->md_xrange[0] = this->md_xrange0[0]+(this->pad_thickness+this->distance_ddline_from_pad);
+  this->md_xrange[1] = this->md_xrange0[1]-(this->pad_thickness+this->distance_ddline_from_pad);
+  this->md_yrange[0] = this->md_yrange0[0]+(this->pad_thickness+this->distance_ddline_from_pad);
+  this->md_yrange[1] = this->md_yrange0[1]-(this->pad_thickness+this->distance_ddline_from_pad); 
+  this->md_zrange[0] = this->md_zrange0[0]+(this->pad_thickness+this->distance_ddline_from_pad);
+  this->md_zrange[1] = this->md_zrange0[1]-(this->pad_thickness+this->distance_ddline_from_pad); 
+
+  if((this->close_direction[0]!=0)||
+     (this->close_direction[1]!=0)||
+     (this->close_direction[2]!=0)){
+    this->close_in_infinity = true;
+  }
+
+  if((this->detect_simple_direction[0]!=0)||
+     (this->detect_simple_direction[1]!=0)||
+     (this->detect_simple_direction[2]!=0)){
+    this->detect_simple_bool = true;
+
+    if(this->detect_simple_direction[0]!=0)
+      simple_direction = 0;
+    else if(this->detect_simple_direction[1]!=0)
+      simple_direction = 1;
+    else if(this->detect_simple_direction[2]!=0)
+      simple_direction = 2;
+
+  }else {
+    this->detect_simple_bool = false;
+    simple_direction = 3;
+  }
+
+  if (this->is_in_atomic){
+    for (unsigned int i = 0; i < this->num_templates; ++i) {
+      TwoDTemplate<RefAtom, IteratorAtomsSubset, false> * single_template 
+	= new TwoDTemplate<RefAtom, IteratorAtomsSubset, false>();
+      this->core_templates.push_back(single_template);
+      this->core_templates[i]->init(this->templatefilename_list[i]);
+    }
+  }
+
+  Real maxSeg, burgMag; //, minSeg;
+  if(this->is_in_dd){
+    if( (fabs(this->dd_xrange[0] - this->domA.getXmin(0)) > 1e-4) ||
+	(fabs(this->dd_xrange[1] - this->domA.getXmax(0)) > 1e-4) ||
+	(fabs(this->dd_yrange[0] - this->domA.getXmin(1)) > 1e-4) ||
+	(fabs(this->dd_yrange[1] - this->domA.getXmax(1)) > 1e-4) ||
+	(fabs(this->dd_zrange[0] - this->domA.getXmin(2)) > 1e-4) ||
+	(fabs(this->dd_zrange[1] - this->domA.getXmax(2)) > 1e-4) ) 
+      DUMP("[WARNING] Check DD box lengths defined Libmultiscale configuration and ParaDis control files",DBG_MESSAGE);
+
+    this->maxSeg0 = this->domA.getMaxSeg();
+    this->minSeg0 = this->domA.getMaxSeg();
+    this->burgMag0 = this->domA.getBurgersMagnitude();
+    burgMag = this->burgMag0;
+    
+    if(this->is_in_atomic != this->is_in_dd){
+      int my_rank_in_DDprocs = 
+	Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_dd);
+      if(my_rank_in_DDprocs == 0){
+	IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
+	UInt mdNBprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_atomic);
+	for (UInt i=0; i < mdNBprocs; ++i){
+	  int real_rank = Communicator::getCommunicator().realRank(i,this->comm_group_atomic);
+	  int my_rank_in_MDgroup = 
+	    Communicator::getCommunicator().groupRank(real_rank,this->comm_group_atomic);
+	  Communicator::getCommunicator().send(&maxSeg,1,my_rank_in_MDgroup,
+					       this->comm_group_atomic,"maximum length of dd");
+	  Communicator::getCommunicator().send(&burgMag,1,my_rank_in_MDgroup,
+					       this->comm_group_atomic,"burgers vector magnitude");
+	}
+      }
+    }
+
+    int slave_cnt = 0;
+    IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
+    for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
+      if( (nd.position(0) < this->md_xrange[1]) && (this->md_xrange[0] < nd.position(0)) &&
+    	  (nd.position(1) < this->md_yrange[1]) && (this->md_yrange[0] < nd.position(1)) && 	     
+    	  (nd.position(2) < this->md_zrange[1]) && (this->md_zrange[0] < nd.position(2)) && (nd.getConstraint() != 7) ){
+    	nd.setSlave();
+    	slave_cnt++;
+      }
+    }
+    DUMP("Total "<< slave_cnt <<" node(s) registered as pad nodes",DBG_MESSAGE);
+  }
+
+
+  
+  // receive information from DD
+  if(this->is_in_atomic != this->is_in_dd){  
+    if (this->is_in_atomic){
+      Communicator::getCommunicator().receive(&maxSeg,1,0,this->comm_group_dd,"maximum length of dd segments");
+      Communicator::getCommunicator().receive(&burgMag,1,0,this->comm_group_dd,"burgers vector magnitude");
+      this->maxSeg0 = maxSeg;
+      this->burgMag0 = burgMag;    
+    }
+  }
+  if(this->aniso) {
+    LM_FATAL("Not support anisotropy!");
+    // Real c11 = this->elastic_coefs[0];
+    // Real c12 = this->elastic_coefs[1];
+    // Real c22 = this->elastic_coefs[4];
+    // Real c66 = this->elastic_coefs[12];
+    // Real lambda2= sqrt(c11/c22);
+    
+    // this->c11bar = sqrt(c11*c12);
+    // this->lambda = sqrt(lambda2);
+    // this->phi = 0.5*acos( (c12*c12 + 2.0*c12*c66 - c11bar*c11bar) / (2.0*c11bar*c66) );
+    // if(this->volterra)
+    //   LM_FATAL("cannot be used same time volterra and aniso");
+  }
+
+}
+/* -------------------------------------------------------------------------- */
+
+template <typename RefAtom, typename IteratorAtoms,bool use_template>
+void TwoDTemplate<RefAtom, IteratorAtoms, use_template>::init(const std::string & filename)
+{
+
+  std::ifstream infile;
+  infile.open(filename.c_str());
+  char tmp;
+
+  enum read_state {NOT_READING, READ_MATERIAL, READ_ATOMS, READ_CONNECTIVITIES};
+  unsigned int buflen = 1024;
+  read_state state=NOT_READING;
+
+  if (!infile.good()){
+    char buf[256];
+    char * path = buf;
+    UInt size = 0;
+    path = getcwd(buf,size);
+    LM_FATAL("The template file \""<< filename.c_str()
+             << "\" could NOT be opened, rdstate = " << std::hex
+             << infile.rdstate() << std::endl
+             << " badbit  = " << infile.bad()<<std::endl
+             << " failbit = " << infile.fail()<<std::endl
+             << " eofbit  = " << infile.eof()<<std::endl
+             << " goodbit = " << infile.good()<<std::endl
+             << "The current working directory is \""
+             << path << "\"" << std::endl)
+  }
+  while (infile.good()){
+    tmp = infile.peek();
+    switch (tmp){
+    case '#':
+      break;
+    default:
+      if (state==NOT_READING){
+        state = READ_MATERIAL;
+        infile >> this->poisson >> this->burgers >> this->theta;
+      }
+      else if (state == READ_MATERIAL){
+        state = READ_ATOMS;
+        infile >> this->num_nodes;
+
+        alloc(this->coords, this->coords_cont, this->num_nodes, 2);
+        for (unsigned int i = 0; i < this->num_nodes; ++i) {
+          infile.ignore(buflen, '\n');
+          infile>>this->coords[i][0]>>this->coords[i][1];
+        }
+      }
+      else if (state == READ_ATOMS){
+        state = READ_CONNECTIVITIES;
+        infile>>this->num_elems;
+        alloc(this->connectivity, this->connectivity_cont, this->num_elems, 3);
+        alloc(this->shape, this->shape_cont, this->num_elems, 9);
+        alloc(this->x_l_transition, this->x_l_transition_cont, this->num_elems, 9);
+        for (unsigned int i = 0; i < this->num_elems; ++i) {
+          infile.ignore(buflen, '\n');
+          infile>>this->connectivity[i][0]
+               >>this->connectivity[i][1]
+                >>this->connectivity[i][2];
+          infile.ignore(buflen, '\n');
+          infile>>this->shape[i][0]
+                >>this->shape[i][1]
+                >>this->shape[i][2]
+                >>this->shape[i][3]
+                >>this->shape[i][4]
+                >>this->shape[i][5]
+                >>this->shape[i][6]
+                >>this->shape[i][7]
+                >>this->shape[i][8];
+          infile.ignore(buflen, '\n');
+          infile>>this->x_l_transition[i][0]
+                >>this->x_l_transition[i][1]
+                >>this->x_l_transition[i][2]
+                >>this->x_l_transition[i][3]
+                >>this->x_l_transition[i][4]
+                >>this->x_l_transition[i][5]
+                >>this->x_l_transition[i][6]
+                >>this->x_l_transition[i][7]
+                >>this->x_l_transition[i][8];
+        }
+      }
+      break;
+    }
+    infile.ignore(buflen, '\n');
+  }
+  infile.close();
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::coupling(CouplingStage stage)
+{
+
+  
+  //! Main coupling calls
+  if (stage == COUPLING_STEP3) {
+    STARTTIMER("applyDetection");
+    this->applyDetection(); 
+    STOPTIMER("applyDetection");
+
+    STARTTIMER("applyTemplateToPad");
+    this->applyTemplateToPad();
+    STOPTIMER("applyTemplateToPad");
+    return;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::remeshPadNodes(int injectPad)
+{
+  // This function remesh pad nodes with two steps:
+  // 1. create new nodes where intersection between a pad node and (shrink) md region
+  // 2. local remesh for segments between two pad nodes with pad thickness size
+  if(injectPad){
+    this->domA.padInjection(this->md_xrange,this->md_yrange,this->md_zrange);
+  }
+  this->domA.padIntersection(this->md_xrange,this->md_yrange,this->md_zrange,this->pad_thickness);
+  this->domA.localPadRemesh(this->pad_thickness);
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::displacementPadNode(Real p[3], Real m1[3], Real m2[3], Real disp[3])
+{
+  Real m1P[3] = {p[0]-m1[0],p[1]-m1[1],p[2]-m1[2]};      // AP
+  Real m1m2[3]= {m2[0]-m1[0], m2[1]-m1[1], m2[2]-m1[2]}; // AB
+  Real MG = sqrt(m1m2[0]*m1m2[0] +
+		 m1m2[1]*m1m2[1] +
+		 m1m2[2]*m1m2[2] ); // sqrt(dot(AB,AB))
+  Real m1m2unit[3] = {m1m2[0] / MG,
+		      m1m2[1] / MG, 
+		      m1m2[2] / MG};// AB / sqrt(dot(AB,AB))  
+  Real DP = m1P[0]*m1m2unit[0] + m1P[1]*m1m2unit[1] + m1P[2]*m1m2unit[2]; // dot(AP,AB)
+  Real nP[3];
+  nP[0] = m1[0] + DP*m1m2unit[0];
+  nP[1] = m1[1] + DP*m1m2unit[1];
+  nP[2] = m1[2] + DP*m1m2unit[2];
+  
+  disp[0] = nP[0] - p[0];
+  disp[1] = nP[1] - p[2];
+  disp[2] = nP[2] - p[2];  
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::applyGlideConstraint(RefDDNode node, Real disp[3])
+{
+  int numConstraints = 0;
+  Real glideConstraints[3][3];
+  Real eps = 1.0e-06;
+  for (UInt i=0; i < node.getNbrOfNeighs(); i++){
+    Real   glidePlane[3], gpNormal;
+    Real   temp, testVal, dpnnm;
+
+    glidePlane[0] = node.getNormal(i,0);
+    glidePlane[1] = node.getNormal(i,1);
+    glidePlane[2] = node.getNormal(i,2);
+
+    gpNormal = sqrt(glidePlane[0]*glidePlane[0] + glidePlane[1]*glidePlane[1] + glidePlane[2]*glidePlane[2]);
+
+    switch(numConstraints) {
+        case 0:
+	  glideConstraints[0][0] = glidePlane[0] / gpNormal;
+	  glideConstraints[0][1] = glidePlane[1] / gpNormal;
+	  glideConstraints[0][2] = glidePlane[2] / gpNormal;
+	  numConstraints = 1;
+	  break;
+        case 1:
+	  temp = glideConstraints[0][0] * glidePlane[0] +
+                 glideConstraints[0][1] * glidePlane[1] +
+                 glideConstraints[0][2] * glidePlane[2];
+	  testVal = 1.0 - fabs(temp) / gpNormal;
+	  if(testVal > eps){
+	    dpnnm = (glidePlane[0]*glideConstraints[0][0]+glidePlane[1]*glideConstraints[0][1]+glidePlane[2]*glideConstraints[0][2]);
+
+	    glideConstraints[1][0] = glidePlane[0] - dpnnm * glideConstraints[0][0];
+	    glideConstraints[1][1] = glidePlane[1] - dpnnm * glideConstraints[0][1];
+	    glideConstraints[1][2] = glidePlane[2] - dpnnm * glideConstraints[0][2];
+
+	    temp = sqrt( glideConstraints[1][0]*glideConstraints[1][0] +
+			 glideConstraints[1][1]*glideConstraints[1][1] +
+			 glideConstraints[1][2]*glideConstraints[1][2]);
+	    
+	    glideConstraints[1][0] /= temp;
+	    glideConstraints[1][1] /= temp;
+	    glideConstraints[1][2] /= temp;
+
+	    // cross product
+	    glideConstraints[2][0]=glideConstraints[0][1]*glideConstraints[1][2]-glideConstraints[0][2]*glideConstraints[1][1];
+	    glideConstraints[2][1]=glideConstraints[0][2]*glideConstraints[1][0]-glideConstraints[0][0]*glideConstraints[1][2];
+	    glideConstraints[2][2]=glideConstraints[0][0]*glideConstraints[1][1]-glideConstraints[0][1]*glideConstraints[1][0];
+	    numConstraints = 2;
+	  }
+	  break;
+	case 2:  
+	  temp = glideConstraints[2][0] * glidePlane[0] +
+	         glideConstraints[2][1] * glidePlane[1] +
+	         glideConstraints[2][2] * glidePlane[2];
+	  testVal = fabs(temp) / gpNormal;
+	  
+	  if (testVal > eps) {
+	    numConstraints = 3;
+	  }
+	  break;
+    }
+  }
+
+  switch(numConstraints){
+      Real S1;
+      case 1:
+	S1 = disp[0]*glideConstraints[0][0]+disp[1]*glideConstraints[0][1]+disp[2]*glideConstraints[0][2];
+	disp[0] -= S1 * glideConstraints[0][0];
+	disp[1] -= S1 * glideConstraints[0][1];
+	disp[2] -= S1 * glideConstraints[0][2];
+	break;
+
+      case 2:
+	S1 = disp[0]*glideConstraints[2][0]+disp[1]*glideConstraints[2][1]+disp[2]*glideConstraints[2][2];
+	disp[0] = S1 * glideConstraints[2][0];
+	disp[1] = S1 * glideConstraints[2][1];
+	disp[2] = S1 * glideConstraints[2][2];
+	break;
+      case 3:
+	disp[0] = 0.0;
+	disp[0] = 0.0;
+	disp[0] = 0.0;
+	break;
+  }
+}
+
+// /* -------------------------------------------------------------------------- */
+// template <typename DomainDD, typename DomainMD, UInt Dim>
+// void CADD_template<DomainDD,DomainMD,Dim>::computeNextPositionBasedOnCompute(std::vector<double> computed_x,
+// 									     std::vector<double> computed_z,
+// 									     Real x, Real z,
+// 									     double mindist, 
+// 									     double maxdist, 
+// 									     double * next_position){
+//   std::vector<double> pointX;
+//   std::vector<double> pointZ;
+//   std::vector<double> distances;
+//   for(UInt i = 0; i < computed_x.size(); ++i){
+//     double dist = sqrt((computed_x[i]-x)*(computed_x[i]-x) + (computed_z[i]-z)*(computed_z[i]-z));
+//     pointX.push_back(computed_x[i]);
+//     pointZ.push_back(computed_z[i]);
+//     distances.push_back(dist);
+//   }
+
+//   double temp_min1 = 1E+5;
+//   double temp_min2 = 1E+5;
+//   UInt index1 = -1;
+//   UInt index2 = -1;
+  
+//   for(UInt i = 0; i < distances.size(); ++i){
+//     if(distances[i] < temp_min1){
+//       temp_min1 = distances[i];
+//       index1 = i;
+//     }
+//   }
+//   if(index1 == UInt(-1))
+//     LM_FATAL("problem: not correct index1");
+//   for(UInt i = 0; i < distances.size(); ++i){
+//     if( (distances[i] < temp_min2) && (i!=index1) ){
+//       temp_min2 = distances[i];
+//       index2 = i;
+//     }
+//   }
+//   if(index2 == UInt(-1))
+//     LM_FATAL("problem: not correct index2");
+  
+//   double pointX0 = pointX[index1];
+//   double pointX1 = pointX[index2];
+//   double pointZ0 = pointZ[index1];
+//   double pointZ1 = pointZ[index2];
+//   pointX[0] = pointX0;
+//   pointX[1] = pointX1;
+//   pointZ[0] = pointZ0;
+//   pointZ[1] = pointZ1;
+
+//   double xx = pointX[0] - pointX[1];
+//   double zz = pointZ[0] - pointZ[1];
+//   double dist = ((xx * (x - pointX[0])) + (zz * (z - pointZ[0]))) / ((xx * xx) + (zz * zz));
+//   if(dist > 10.0)
+//     LM_FATAL("problem in dist: "<< dist<< ", and (x,z)=("<<x<<","<<z<<
+// 	     ") with pointX0:"<<pointX0<<", pointX1:"<<pointX1<<", pointZ0:"<<pointZ0<<", pointZ1:"<<pointZ1<<".");
+  
+//   next_position[0] = pointX[0] + xx*dist;
+//   next_position[1] = 0.0;
+//   next_position[2] = pointZ[0] + zz*dist;
+//   return; 
+// }
+// /* -------------------------------------------------------------------------- */
+// template <typename DomainDD, typename DomainMD, UInt Dim>
+// void CADD_template<DomainDD,DomainMD,Dim>::moveDDconstNode2MDcore(std::vector<double> & computed_x,
+// 								  std::vector<double> & computed_y,
+// 								  std::vector<double> & computed_z,
+// 								  RefDDNode node){
+//   UInt delete_idx = 0;
+//   bool found (false);
+//   UInt total_num = computed_x.size();
+//   double minimum_distance = 1000.0;
+
+//   Real prev_x = node.position(0);
+//   Real prev_y = node.position(1);
+//   Real prev_z = node.position(2);
+
+//   for(UInt i = 0; i < total_num; ++i){
+//     double dist = sqrt((computed_x[i]-prev_x)*(computed_x[i]-prev_x) + 
+// 		       (computed_z[i]-prev_z)*(computed_z[i]-prev_z));
+//     if(dist < minimum_distance){
+//       minimum_distance = dist;
+//       node.position(0) = computed_x[i];
+//       node.position(1) = computed_y[i];
+//       node.position(2) = computed_z[i];
+//       delete_idx = i;
+//       found = true;
+//     }
+//   }
+//   if(found) {
+//     computed_x.erase(computed_x.begin()+delete_idx);
+//     computed_y.erase(computed_y.begin()+delete_idx);
+//     computed_z.erase(computed_z.begin()+delete_idx);
+//     DUMP(std::setw(7)<<" Node ("<< 
+// 	 std::setw(8) << prev_x << std::setw(8) << prev_y << std::setw(8) << prev_z << ") --> (" << 
+// 	 std::setw(8) << node.position(0) << 
+// 	 std::setw(8) << node.position(1) << 
+// 	 std::setw(8) << node.position(2) << ")",DBG_MESSAGE);
+//   }
+//   return;
+// }
+// /* -------------------------------------------------------------------------- */
+// template <typename DomainDD, typename DomainMD, UInt Dim>
+// void CADD_template<DomainDD,DomainMD,Dim>::findPointInDDLine(std::vector<double> ddx,
+// 							     std::vector<double> ddy,
+// 							     std::vector<double> ddz,
+// 							     double pts0[],
+// 							     double pts1[],
+// 							     double pts2[],
+// 							     double pts3[],
+// 							     std::vector<double> & NextDDXs,
+// 							     std::vector<double> & NextDDYs,
+// 							     std::vector<double> & NextDDZs){
+//   for (UInt i=0; i<ddx.size()-1; ++i){
+//     double curr_dd[3] = {ddx[i],  0.0,ddz[i]};
+//     double next_dd[3] = {ddx[i+1],0.0,ddz[i+1]};
+//     double int_x,int_z;
+//     if(intersectTwoD(curr_dd,next_dd,pts0,pts1,&int_x,&int_z,1)){
+//       NextDDXs.push_back(int_x);
+//       NextDDYs.push_back(0.0);
+//       NextDDZs.push_back(int_z);
+//     } 
+//     if(intersectTwoD(curr_dd,next_dd,pts1,pts2,&int_x,&int_z,1)){
+//       NextDDXs.push_back(int_x);
+//       NextDDYs.push_back(0.0);
+//       NextDDZs.push_back(int_z);
+//     } 
+//     if(intersectTwoD(curr_dd,next_dd,pts2,pts3,&int_x,&int_z,1)){
+//       NextDDXs.push_back(int_x);
+//       NextDDYs.push_back(0.0);
+//       NextDDZs.push_back(int_z);
+//     } 
+//     if(intersectTwoD(curr_dd,next_dd,pts3,pts0,&int_x,&int_z,1)){
+//       NextDDXs.push_back(int_x);
+//       NextDDYs.push_back(0.0);
+//       NextDDZs.push_back(int_z);
+//     } 
+//   }
+// }
+
+/* --------------------------------------------------------------------------
+
+   applyDetection does following jobs in two kinds of processors (MD and DD)
+
+   MD: 1. compute MD dislocation coordinates (DXA or user-defined compute)
+       2. send to DD processor
+
+   DD: 1. (at every step) constrain DD nodes located in MD domain
+       3. receive the MD dislocation coordinates from MD processor
+       4. move DD nodes to the closest MD segements
+       5. register the remained MD cores as new DD nodes
+       6. check topology - remesh
+
+-------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
+{
+
+  UInt num_dislo = 0;
+  Real **dislo_coords;
+  
+  std::vector<std::vector<double> > dislocations;
+  
+  if(this->is_in_atomic){
+    if (current_step % this->detect_freq == 0){
+      UInt my_rank_in_MD = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic);
+
+      STARTTIMER("detect_cores_by_compute");
+      this->detect_cores_by_compute(&num_dislo, &dislocations);
+
+      STOPTIMER("detect_cores_by_compute");
+      
+      if(my_rank_in_MD == 0){
+	dislo_coords = (Real **) calloc(num_dislo, sizeof(Real *));
+	dislo_coords[0] = (Real *) calloc(num_dislo*3, sizeof(Real));
+	for(UInt i = 0; i < num_dislo; ++i) {
+	  dislo_coords[i] = dislo_coords[0] + i*3;
+	  dislo_coords[i][0] = dislocations[i][0];
+	  dislo_coords[i][1] = dislocations[i][1];
+	  dislo_coords[i][2] = dislocations[i][2];
+	}
+	
+	if(this->is_in_atomic != this->is_in_dd){
+	  
+	  UInt nbDDprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_dd);
+	  for (UInt i = 0; i < nbDDprocs; ++i) {
+	    int real_rank = Communicator::getCommunicator().realRank(i,this->comm_group_dd);
+	    int rank_in_group = Communicator::getCommunicator().groupRank(real_rank,this->comm_group_dd);
+	    Communicator::getCommunicator().send(&num_dislo,1,rank_in_group,this->comm_group_dd,
+						 "number of dislocation cores");
+	    Communicator::getCommunicator().send(&(dislo_coords[0][0]),num_dislo*3,rank_in_group,
+						 this->comm_group_dd,"coordinates of dislocation cores");
+	  }
+	  free(dislo_coords[0]);
+	  free(dislo_coords);
+	  dislo_coords = NULL;
+	}
+      } else {
+	dislo_coords = NULL;
+      }
+    } else {
+      dislo_coords = NULL;
+    }
+  }
+
+  if (this->is_in_dd){
+
+    if (current_step % this->detect_freq == 0){
+      STARTTIMER("receiveMDcores");
+      std::vector<double> MDXs;      
+      std::vector<double> MDYs;      
+      std::vector<double> MDZs;
+
+      UInt total_md_atoms = 0;
+      if(this->is_in_atomic != this->is_in_dd){
+	Communicator::getCommunicator().receive(&num_dislo,1,0,this->comm_group_atomic,"number of dislocation cores");	
+      
+	dislo_coords = (Real **) calloc(num_dislo, sizeof(Real *));
+	dislo_coords[0] = (Real *) calloc(num_dislo*3, sizeof(Real));
+	
+	for(UInt j = 0; j < num_dislo; ++j)
+	  dislo_coords[j] = dislo_coords[0] + j*3;
+	
+	Communicator::getCommunicator().receive(&(dislo_coords[0][0]),
+						num_dislo*3,0,this->comm_group_atomic,
+						"coordinates of dislocation cores");
+      }
+      
+      for (UInt j = 0; j < num_dislo; ++j) {
+	MDXs.push_back(dislo_coords[j][0]);
+	MDYs.push_back(dislo_coords[j][1]);
+	MDZs.push_back(dislo_coords[j][2]);
+	total_md_atoms += 1;
+      }
+      
+      if(dislo_coords != NULL){
+	free(dislo_coords[0]);
+	free(dislo_coords);
+	dislo_coords = NULL;
+      }
+      
+      if( total_md_atoms == 0)
+	DUMP("No atoms received!",DBG_MESSAGE);
+      STOPTIMER("receiveMDcores");
+
+      //Real avgSeg0 = (this->minSeg0+this->maxSeg0)/2.;
+      int injectPad = 1;
+      STARTTIMER("moveSlavedDDNodes");
+      IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
+      for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
+	
+	Real dd_node[3] = {nd.position(0), nd.position(1), nd.position(2)};	  
+	
+	if(nd.isSlave()) {
+	  injectPad = 0;
+	  if((nd.position(0) < this->md_xrange[1]) && (this->md_xrange[0] < nd.position(0)) &&
+	     (nd.position(1) < this->md_yrange[1]) && (this->md_yrange[0] < nd.position(1)) && 	     
+	     (nd.position(2) < this->md_zrange[1]) && (this->md_zrange[0] < nd.position(2))){
+	    
+	    Real  Disp[3] = {0.0, 0.0, 0.0};
+	    
+	    Real saved_dist = 1e+8;
+	    for (UInt j = 0; j < total_md_atoms; ++j) {
+	      Real tmp_dist  = sqrt( (MDXs[j] - dd_node[0])*(MDXs[j] - dd_node[0]) + 
+				     (MDYs[j] - dd_node[1])*(MDYs[j] - dd_node[1]) + 
+				     (MDZs[j] - dd_node[2])*(MDZs[j] - dd_node[2]) );
+	      if(tmp_dist < saved_dist){
+		saved_dist = tmp_dist;
+		Disp[0] = MDXs[j] - dd_node[0];
+		Disp[1] = MDYs[j] - dd_node[1];
+		Disp[2] = MDZs[j] - dd_node[2];
+	      }
+	    }
+	    
+	    // displacementPadNode(dd_node, MD1, MD2, Disp);
+	    	    
+	    applyGlideConstraint(nd,Disp);
+	    nd.position(0) += Disp[0];
+	    nd.position(1) += Disp[1];
+	    nd.position(2) += Disp[2];
+	    
+	  } else{
+	    nd.releaseSlave();
+	    DUMP("Node "<< nd.getIndex() <<" ("<<nd.position(0)<<","<<nd.position(1)<<","<<nd.position(2)<<") is released from pad node", DBG_MESSAGE);
+	  }
+	} else {
+	  
+	  if((nd.position(0) < this->md_xrange[1]) && (this->md_xrange[0] < nd.position(0)) &&
+	     (nd.position(1) < this->md_yrange[1]) && (this->md_yrange[0] < nd.position(1)) && 	     
+	     (nd.position(2) < this->md_zrange[1]) && (this->md_zrange[0] < nd.position(2))){
+	    nd.setSlave();
+	    DUMP("Node "<< nd.getIndex() <<" is newly registred as pad node", DBG_MESSAGE);
+	  }
+	  
+	}
+      }
+      STOPTIMER("moveSlavedDDNodes");
+      
+      STARTTIMER("DDremesh_in_CADD3d");
+      remeshPadNodes(injectPad);
+      STOPTIMER("DDremesh_in_CADD3d");
+      
+    } // if(current_step % ....)
+  } // if(is_in_dd) {
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::detect_cores_by_compute(UInt *num_dislo, 
+								   std::vector<std::vector<double> > * dislocations){
+
+  FilterID id = compute_list[0];
+  ComputeInterface * my_compute = dynamic_cast<ComputeInterface*>(FilterManager::getManager().getObject(id));
+  if (!my_compute)
+    LM_FATAL("invalid compute for detect cores " << compute_list[0]);
+  my_compute->build();
+  UInt n_nodes_xyz = my_compute->size();
+  UInt count = 0;
+  UInt num_dislo0 = 0;
+  std::vector<double> dislo_X;
+  std::vector<double> dislo_Y;
+  std::vector<double> dislo_Z;
+  for (count=0; count<n_nodes_xyz; ){
+    Real ddx = my_compute->get(count);
+    Real ddy = my_compute->get(count+1);
+    Real ddz = my_compute->get(count+2);
+    //Real pt = this->distance_ddline_from_pad;
+    // if( ((ddx < this->md_xrange[1]+pt) && (this->md_xrange[0]-pt < ddx) &&  //x-range
+    // 	 (ddy < this->md_yrange[1]+pt) && (this->md_yrange[0]-pt < ddy) &&  //y-range
+    // 	 (ddz < this->md_zrange[1]+pt) && (this->md_zrange[0]-pt < ddz)) || //z-range
+    // 	(this->detect_simple_bool)) { 
+    std::vector<double> coord_vector;
+    coord_vector.push_back(ddx);
+    coord_vector.push_back(ddy);
+    coord_vector.push_back(ddz);
+    dislo_X.push_back(ddx);
+    dislo_Y.push_back(ddy);
+    dislo_Z.push_back(ddz);
+    dislocations->push_back(coord_vector);
+    num_dislo0 += 1;
+    // }
+    count += 3;
+  }  
+  *num_dislo = num_dislo0;
+  my_compute->empty();
+  return ;
+
+}
+// /* -------------------------------------------------------------------------- */
+
+// template <typename DomainDD, typename DomainMD, UInt Dim>
+// void CADD_template<DomainDD,DomainMD,Dim>::constructElems(std::vector<Real> nextDDXs, 
+// 							  std::vector<Real> nextDDYs, 
+// 							  std::vector<Real> nextDDZs,
+// 							  std::vector<RefGenericElem> & els,
+// 							  std::vector<double> & normal_ptr,
+// 							  std::vector<double> & burgers_ptr)
+// {
+//   // connect md cores each other by distances
+//   Real conn[2] = {0.0, 0.0};
+//   std::vector<UInt> indices;
+
+//   // This simple for-loop is valid as long as 
+//   // imported MD cores are sorted next to each other
+//   for (UInt i=0; i<nextDDXs.size(); ++i){
+//     RefGenericElem el;
+//     conn[0] = (Real) i;
+//     conn[1] = (i+1)%nextDDXs.size();
+
+//     indices.push_back((i+1)%nextDDXs.size());
+//     indices.push_back(i);
+    
+//     el.setConnectivity(conn,2);
+//     els.push_back(el);
+
+//     normal_ptr.push_back(0.0);
+//     normal_ptr.push_back(1.0);
+//     normal_ptr.push_back(0.0);
+
+//     burgers_ptr.push_back(0.0);
+//     burgers_ptr.push_back(0.0);
+//     burgers_ptr.push_back(1.0);
+//   }
+// }
+
+/* -------------------------------------------------------------------------- 
+
+   applyTemplateToPad does following jobs in two kinds of processors (MD and DD)
+
+   DD: 1. close DD dislocation structures
+       2. compute number of closed DD dislocation loops
+       2. send to MD processor (with array form)
+
+   MD: 1. receive the informations about DD structures from DD processor
+       2. compute offset parallel curves in order to decide template regions
+       for each atom...
+          for each loop...
+	     3. compute Barnett displacement fields
+	     4. compute template displacments when the atom is in the parallel curves.
+	     5. update total displacements
+	  6. apply total displacements
+       7. (at every step) set velocity of PAD atoms to zero
+
+-------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
+{  
+  IteratorAtomsSubset it = this->pad_atoms.getIterator();
+
+  if (current_step%detect_freq == 0) {
+    UInt local_data_length = 26;
+    UInt data_length = 33; // data length of a dd point in global processor (closing...)
+
+    Real **dd_points; 
+    UInt num_dd_pts;
+    UInt num_dd_pts0;
+    Real **dd_points0;
+
+    if(this->is_in_dd){
+      
+      UInt my_rank_in_DD = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_dd);    
+      UInt nbDDprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_dd);
+
+      // UInt num_dd_pts0_global = 0;
+      // UInt collecting = 0;
+      // Real *dd_points0_global = CollectingDDpoints();o
+
+      
+      // declare data array for (unclosed) dd points in a local processor
+      Real *dd_points0_local;
+      UInt num_dd_pts0_local = this->domA.getNBNodes();
+      dd_points0_local = (Real *) calloc(num_dd_pts0_local*local_data_length, sizeof(Real));
+
+      // collecting dd points
+      UInt collecting = 0;
+      collecting = CollectingLocalDDpoints(dd_points0_local,num_dd_pts0_local,local_data_length); 
+      Communicator::getCommunicator().reduce(&collecting,1,this->comm_group_dd,
+      					     "boolean to detect any errors occurring in collecting local nodes",OP_SUM);
+
+      // evaluate total number of points
+      UInt num_dd_pts0_global = 0;
+      MPI_Reduce(&num_dd_pts0_local, &num_dd_pts0_global, 1, MPI_INT, MPI_SUM,
+      		 Communicator::getCommunicator().realRank(0,this->comm_group_dd), 
+      		 Communicator::getCommunicator().getMpiGroup(this->comm_group_dd)); 
+
+      // declare data array for (unclosed) total dd points only at 0 processor
+      Real *dd_points0_global;
+      if(my_rank_in_DD == 0){ 	
+      	UInt global_data_length = local_data_length;
+      	dd_points0_global   =(Real *)calloc(num_dd_pts0_global*global_data_length, sizeof(Real)); // (unclosed) total dd points
+      	for(UInt i = 0; i < num_dd_pts0_global*global_data_length; ++i)
+      	  dd_points0_global[i] = 0.0;
+      } 
+      
+      // declare data list for number of dd nodal points for all the DDD processors
+      int *num_dd_pts0_local_list;
+      if(my_rank_in_DD == 0)
+      	num_dd_pts0_local_list = (int *) calloc( nbDDprocs, sizeof(int) );
+	
+
+      // gather the total local data length into the declared data list
+      int local_length = num_dd_pts0_local*local_data_length;
+      MPI_Gather(&local_length,          1, MPI_INT,
+      		 num_dd_pts0_local_list, 1, MPI_INT,
+      		 Communicator::getCommunicator().realRank(0,this->comm_group_dd), 
+      		 Communicator::getCommunicator().getMpiGroup(this->comm_group_dd));
+      
+
+      // declear data array for starting number 
+      int *lengths_dd_points_local;
+      UInt totlen = 0;
+      if(my_rank_in_DD == 0){
+      	lengths_dd_points_local = (int *) calloc( nbDDprocs, sizeof(int) );
+      	lengths_dd_points_local[0] = 0;
+      	totlen += num_dd_pts0_local_list[0];
+      	for (UInt i=1; i<nbDDprocs; i++) {
+      	  lengths_dd_points_local[i] = lengths_dd_points_local[i-1] + totlen;
+      	  totlen = num_dd_pts0_local_list[i];
+      	}
+      } 
+
+      // gather local dd points to global points
+      // inputs: dd_points0_local
+      //         local_length 
+      //         num_dd_pts0_local_list
+      //         lengths_dd_points_local
+
+      MPI_Gatherv(&(dd_points0_local[0]), // local dd points
+      		  local_length,           // local length
+      		  MPI_DOUBLE,
+      		  &(dd_points0_global[0]),// global dd points
+      		  num_dd_pts0_local_list, // number of length list
+      		  lengths_dd_points_local,// starting number list
+      		  MPI_DOUBLE,
+      		  Communicator::getCommunicator().realRank(0,this->comm_group_dd),
+      		  Communicator::getCommunicator().getMpiGroup(this->comm_group_dd));
+
+      if(my_rank_in_DD == 0){   
+
+      	free(lengths_dd_points_local);
+      	lengths_dd_points_local=NULL;
+
+      	free(num_dd_pts0_local_list);
+      	num_dd_pts0_local_list=NULL;
+        
+      	UInt num_pairs_in_infinity = this->domA.getNBpairsInfinite();
+      	num_dd_pts0 = num_dd_pts0_global;
+      	if(this->close_in_infinity)
+      	  num_dd_pts0 += (num_pairs_in_infinity+num_close_loop_in_infinity)*2;
+
+      	dd_points0 = (Real **) calloc(num_dd_pts0, sizeof(Real *)); // (closed) total dd nodal points
+      	dd_points0[0] = (Real *) calloc(num_dd_pts0*data_length, sizeof(Real));
+      	for(UInt i = 0; i < num_dd_pts0; ++i) {
+      	  dd_points0[i] = dd_points0[0] + i*data_length;
+      	  for (UInt k = 0; k < data_length; ++k)
+      	    dd_points0[i][k] = 0.0;
+      	} 
+
+      	close_dislocation_loop(num_dd_pts0,       dd_points0,       data_length,
+      			       num_dd_pts0_global,dd_points0_global,local_data_length);
+      	find_indices_for_neighbors(num_dd_pts0,dd_points0);
+	
+      	num_dd_pts = num_dd_pts0; 
+      	dd_points = (Real **) calloc(num_dd_pts, sizeof(Real *)); // (closed) coarsened dd nodal points
+      	dd_points[0] = (Real *) calloc(num_dd_pts*data_length, sizeof(Real));
+      	for(UInt i = 0; i < num_dd_pts; ++i) {
+      	  dd_points[i] = dd_points[0] + i*data_length;
+      	  for (UInt k = 0; k < data_length; ++k)
+      	    dd_points[i][k] = 0.0;
+      	}
+
+      	STARTTIMER("coarsening");	
+      	if( (coarsen_dd) and (collecting == 0) ){ 
+      	  bool coarsen = coarse_dislocation_loop(&num_dd_pts,dd_points,num_dd_pts0,dd_points0);	
+      	  if(!coarsen) {
+      	    // in case of fail, copy all dd_points0 into dd_points
+      	    DUMP("[WARNING] Fail to coarse dislocation loop. Total " <<
+      		 num_dd_pts0<< " points",DBG_MESSAGE);
+      	    for(UInt i = 0; i < num_dd_pts; ++i) {
+      	      for (UInt j=0; j < data_length; ++j){
+      		dd_points[i][j] = dd_points0[i][j];
+      	      }
+      	    }
+      	  } else {
+	    // in case of success,
+      	    DUMP("Coarse_dislocation_loop end. Reduced from "<<
+      		 num_dd_pts0<<" points to "<< num_dd_pts <<" points",DBG_MESSAGE);
+      	    find_indices_for_neighbors(num_dd_pts,dd_points);
+      	  }
+      	} else {
+      	  // DUMP("[WARNING] Coarse_dislocation_loop is skipped. coarsen_dd: "<< 
+      	  //      coarsen_dd <<" collecting: "<< collecting <<" Total " << num_dd_pts0<<" points",DBG_MESSAGE);
+      	  for(UInt i = 0; i < num_dd_pts; ++i) {
+      	    for (UInt j=0; j < data_length; ++j){
+      	      dd_points[i][j] = dd_points0[i][j];
+      	    }
+      	  }	  
+      	}
+      	STOPTIMER("coarsening");	
+      	ComputeOffsetParallelCurve(num_dd_pts,dd_points);
+      	//CorrectIntersetingPoints(num_dd_pts,dd_points);
+
+	if(this->is_in_atomic != this->is_in_dd){	
+	  UInt mdNBprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_atomic);
+	  for (UInt i=0; i < mdNBprocs; ++i){
+	    int real_rank = Communicator::getCommunicator().realRank(i,this->comm_group_atomic);
+	    int my_rank_in_group = Communicator::getCommunicator().groupRank(real_rank,this->comm_group_atomic);
+	    Communicator::getCommunicator().send(&num_dd_pts, 1,my_rank_in_group,this->comm_group_atomic,"number of dd points");
+	    Communicator::getCommunicator().send(&num_dd_pts0,1,my_rank_in_group,this->comm_group_atomic,"number of dd points0");
+	    Communicator::getCommunicator().send(&(dd_points[0][0]), 
+						 num_dd_pts0*data_length, 
+						 my_rank_in_group, 
+						 this->comm_group_atomic,"dd_points (vector)");
+	  }
+	}
+      } 
+     
+      // BARRIER
+      Communicator::getCommunicator().synchronize(this->comm_group_dd);
+
+      if(my_rank_in_DD == 0){   
+      	free(dd_points0_global);
+      	dd_points0_global = NULL;
+
+	free(dd_points0[0]);
+      	free(dd_points0);
+      	dd_points0 = NULL;
+	
+	if(this->is_in_atomic != this->is_in_dd){
+	  free(dd_points[0]);
+	  free(dd_points);
+	  dd_points = NULL;
+	}
+	
+      } else {
+	dd_points0_global = NULL;
+	num_dd_pts0_local_list = NULL;
+	lengths_dd_points_local = NULL;
+	dd_points0 = NULL;
+	dd_points  = NULL;
+      }
+
+      free(dd_points0_local);
+      dd_points0_local = NULL;
+
+    }
+    if (this->is_in_atomic){
+
+      STARTTIMER("SetPadAtoms");
+      SetPadAtoms();
+      STOPTIMER("SetPadAtoms");
+
+      Real mdxlen = this->md_xrange0[1] - this->md_xrange0[0];
+      Real mdzlen = this->md_zrange0[1] - this->md_zrange0[0];
+      
+      if(this->is_in_atomic != this->is_in_dd){
+	STARTTIMER("ReceiveDDdata");
+	Communicator::getCommunicator().receive(&num_dd_pts, 1,0,this->comm_group_dd,"number of dd points");
+	Communicator::getCommunicator().receive(&num_dd_pts0,1,0,this->comm_group_dd,"number of dd points0");
+
+	dd_points = (Real **) calloc(num_dd_pts0, sizeof(Real *));
+	dd_points[0] = (Real *) calloc(num_dd_pts0*data_length, sizeof(Real));
+	for(UInt i = 0; i < num_dd_pts0; ++i) {
+	  dd_points[i] = dd_points[0] + i*data_length;
+	}
+
+	Communicator::getCommunicator().receive(&(dd_points[0][0]), 
+						num_dd_pts0*data_length, 0, 
+						this->comm_group_dd,"dd_points (vector)");
+	STOPTIMER("ReceiveDDdata");
+      }
+
+      std::vector<UInt> indices;
+      UInt count_pad_core   = 0; 
+      UInt count_pad_around = 0; 
+      UInt count_far_field  = 0;
+      UInt count_true_disp  = 0;
+
+      STARTTIMER("applyDisplacement");
+      
+      UInt num_dislo = 0;
+      std::vector<std::vector<double> > dislocations;
+      // Here, we analyze dd_points data to find out 
+      // where are the cores and How many cores exist
+      if( (this->aniso) || (this->volterra) ){
+	for (UInt i=0; i < num_dd_pts; ++i){
+	    for (UInt j=0; j < 2; ++j){
+	      Real burg[3];
+	      burg[0] = dd_points[i][9+11*j]*this->burgMag0;
+	      burg[1] = dd_points[i][10+11*j]*this->burgMag0;
+	      burg[2] = dd_points[i][11+11*j]*this->burgMag0;	      
+	      Real bmag = burg[0]*cos(this->angle_between_b_and_x/180.0*M_PI)+
+		          burg[2]*sin(this->angle_between_b_and_x/180.0*M_PI);
+	      bmag = roundf(bmag*10.0)/10.0;
+	      if(bmag/fabs(bmag)>0) {
+		Real idx = dd_points[i][0];
+		Real ddx = dd_points[i][2];
+		Real ddy = dd_points[i][3];
+		Real ddz = dd_points[i][4];
+
+		Real nbi = dd_points[i][5+11*j];
+		if( (idx >= 0.0) && (nbi < 0.0) ){
+		  num_dislo += 1;
+		  std::vector<double> coord_vector;
+		  coord_vector.push_back(ddx);
+		  coord_vector.push_back(ddy);
+		  coord_vector.push_back(ddz);	
+		  dislocations.push_back(coord_vector);
+		}
+	      }
+	    }
+	}
+	DUMP(num_dislo <<" straight dislocations will be imposed",DBG_MESSAGE);
+	for (UInt i=0; i < num_dislo; ++i){
+	  DUMP("("<<dislocations[i][0]<<", "<< dislocations[i][1]<<", "<<dislocations[i][2]<<")",DBG_MESSAGE);	    
+	}
+      }
+      
+      for (RefAtom  at = it.getFirst(); !it.end(); at =  it.getNext()){
+	Real disp[] = {at.displacement(0), at.displacement(1), at.displacement(2)};
+
+	Real pos0[] = {at.position0(0), at.position0(1), at.position0(2)};
+	Real pos0_pbc[] = {at.position0(0), at.position0(1), at.position0(2)};
+	Real pos0_pbc0[]= {at.position0(0), at.position0(1), at.position0(2)};
+	
+	if (fabs(disp[2]) > mdzlen/2.){
+	  Real signZ = disp[2]/fabs(disp[2]);
+	  pos0_pbc[2] = pos0[2] + mdzlen*signZ;
+	  count_true_disp += 1;
+	}
+
+	if (fabs(disp[0]) > mdxlen/2.){
+	  Real signX = disp[0]/fabs(disp[0]);
+	  pos0_pbc[0] = pos0[0] + mdxlen*signX;
+	}
+
+	for (UInt i = 0; i < 3; ++i) {
+	  pos0_pbc0[i] = pos0_pbc[i];
+	}
+
+	double dislo_disp[]   = {0.0, 0.0, 0.0};
+	double barnett_disp[] = {0.0, 0.0, 0.0};
+	double temp_disp[] = {0.0, 0.0, 0.0};
+	double temp_ratio = 0.0;
+
+	if(this->aniso){
+
+	  double analytic_Disp[] = {0.0, 0.0, 0.0};
+	  for(UInt nd = 0; nd < num_dislo; ++nd) {
+	    for(UInt pd = 0; pd < 2; ++pd) {
+	      if(pd == 0){
+		//pos0_pbc[0] = pos0_pbc0[0] - dislocations[nd][0];
+		pos0_pbc[1] = pos0_pbc0[1] - dislocations[nd][1];
+		pos0_pbc[2] = pos0_pbc0[2] - (dislocations[nd][2]-1.0);
+	      } else if(pd == 1){
+		//pos0_pbc[0] = pos0_pbc0[0] - dislocations[nd][0];
+		pos0_pbc[1] = pos0_pbc0[1] - dislocations[nd][1];
+		pos0_pbc[2] = pos0_pbc0[2] - (dislocations[nd][2]+1.0);
+	      }
+
+	  
+	      double rotation_matrix[] = {0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0};
+	      double pos0_pbc_rotate[] = {0.0, 0.0, 0.0};
+	      for (UInt i = 0; i < 3; ++i) {
+		pos0_pbc_rotate[i] = 0.0;
+		for (UInt j = 0; j < 3; ++j) {
+		  pos0_pbc_rotate[i] += rotation_matrix[3*i+j]*pos0_pbc[j];
+		}
+	      }
+	      
+	      Real b_screw = this->burgMag0*cos(this->angle_between_b_and_x/180.0*M_PI)/2.;
+	      Real b_edge  = this->burgMag0*sin(this->angle_between_b_and_x/180.0*M_PI)/2.;
+	      
+	      double analytic_disp[] = {0.0, 0.0, 0.0};
+	      double dispV[] = {0.0, 0.0, 0.0};
+	      analytic_disp[0] = computeBeDisplacementAniso(b_edge, pos0_pbc_rotate);
+	      analytic_disp[1] = computeNDisplacementAniso(b_edge, pos0_pbc_rotate);
+	      analytic_disp[2] = computeLDisplacementAniso(b_screw, pos0_pbc_rotate);
+	      
+	      for (UInt i = 0; i < 3; ++i) {
+		for (UInt j = 0; j < 3; ++j) {
+		  analytic_Disp[i] += rotation_matrix[3*j+i] * analytic_disp[j];
+		}
+	      }
+	      for (UInt i = 0; i < 3; ++i)
+		analytic_Disp[i] += dispV[i];
+	      
+	    }
+	  }
+	  applyDisplacement(at, analytic_Disp);
+
+	} else if (this->volterra) {
+
+	  double analytic_Disp[] = {0.0, 0.0, 0.0};	  
+
+	  for(UInt nd = 0; nd < num_dislo; ++nd) {
+
+	    for(UInt pd = 0; pd < 2; ++pd) {
+	      if(pd == 0){
+		//pos0_pbc[0] = pos0_pbc0[0] - dislocations[nd][0];
+		pos0_pbc[1] = pos0_pbc0[1] - dislocations[nd][1];
+		pos0_pbc[2] = pos0_pbc0[2] - (dislocations[nd][2]-1.0);
+	      } else if(pd == 1){
+		//pos0_pbc[0] = pos0_pbc0[0] - dislocations[nd][0];
+		pos0_pbc[1] = pos0_pbc0[1] - dislocations[nd][1];
+		pos0_pbc[2] = pos0_pbc0[2] - (dislocations[nd][2]+1.0);
+	      }
+
+	      double rotation_matrix[] = {0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0};
+	      double pos0_pbc_rotate[] = {0.0, 0.0, 0.0};
+	      for (UInt i = 0; i < 3; ++i) {
+		pos0_pbc_rotate[i] = 0.0;
+		for (UInt j = 0; j < 3; ++j) {
+		  pos0_pbc_rotate[i] += rotation_matrix[3*i+j]*pos0_pbc[j];
+		}
+	      }
+
+	      Real b_screw = this->burgMag0*cos(this->angle_between_b_and_x/180.0*M_PI)/2.;
+	      Real b_edge  = this->burgMag0*sin(this->angle_between_b_and_x/180.0*M_PI)/2.;
+	      double analytic_disp[] = {0.0, 0.0, 0.0};
+	      double dispV[] = {0.0, 0.0, 0.0};
+	      analytic_disp[0] = computeBeDisplacement(b_edge, pos0_pbc_rotate);
+	      analytic_disp[1] = computeNDisplacement(b_edge,  pos0_pbc_rotate);
+	      analytic_disp[2] = computeLDisplacement(b_screw, pos0_pbc_rotate);
+
+	      for (UInt i = 0; i < 3; ++i) {
+		for (UInt j = 0; j < 3; ++j) {
+		  dispV[i] += rotation_matrix[3*j+i] * analytic_disp[j];
+		}
+	      }
+	      for (UInt i = 0; i < 3; ++i)
+		analytic_Disp[i] += dispV[i];
+	    }
+	  }
+	  applyDisplacement(at, analytic_Disp);
+
+	} else {
+	  for (UInt i=0; i < num_dd_pts; ++i){
+	    UInt index = i;
+	    //bool selected = false;
+	    double disp_for_segment[] = {0.0, 0.0, 0.0};
+	    Real A[] = {dd_points[index][2], dd_points[index][3], dd_points[index][4]};
+	    Real pts1[] = {dd_points[index][27], dd_points[index][28], dd_points[index][29]};
+	    Real pts2[] = {dd_points[index][30], dd_points[index][31], dd_points[index][32]};	    
+	    for (UInt j=0; j < 2; ++j){
+	      Real burg[3];
+	      burg[0] = dd_points[index][9+11*j]*this->burgMag0;
+	      burg[1] = dd_points[index][10+11*j]*this->burgMag0;
+	      burg[2] = dd_points[index][11+11*j]*this->burgMag0;	      
+	      //Real bmag = sqrt(burg[0]*burg[0] + burg[1]*burg[1] + burg[2]*burg[2]);
+	      Real bmag = burg[0]*cos(this->angle_between_b_and_x/180.0*M_PI)+
+		          burg[2]*sin(this->angle_between_b_and_x/180.0*M_PI);	      
+	      //bmag = roundf(bmag*10.0)/10.0;
+	      
+	      //if( (bmag/fabs(bmag)>0) && (j == 0) ){
+	      if(bmag/fabs(bmag)>0){
+		    // if(selected)
+		    //   LM_FATAL("double looping(?)");		  
+		    //selected = true;
+		    Real B[] = {dd_points[index][6+11*j],dd_points[index][7+11*j],dd_points[index][8+11*j]};
+		    Real norm[] = {dd_points[index][12+11*j], dd_points[index][13+11*j], dd_points[index][14+11*j]};
+		    UInt slip_case = 3;
+		    if( fabs(norm[0])-1.0 == 0.0)
+		      slip_case = 0;
+		    else if( fabs(norm[1])-1.0 == 0.0)
+		      slip_case = 1;
+		    else if( fabs(norm[2])-1.0 == 0.0)
+		      slip_case = 2;
+		    else {
+		      DUMP("[warning] cannot define slip case",DBG_MESSAGE);
+		      slip_case = 1;
+		    }
+
+		    ComputeAnalyticDisplacements(disp_for_segment,B,A,burg,pos0_pbc);
+		    
+		    Real idx_number_real = dd_points[index][15+11*j];
+		    if(idx_number_real == -2.222)
+		      LM_FATAL("problem in idx for Node ("<<B[0]<<", "<<B[1]<<", "<<B[2]<<")");
+		    UInt idx_number = (UInt) idx_number_real;
+		    Real pts3[] = {dd_points[idx_number][27], dd_points[idx_number][28], dd_points[idx_number][29]};
+		    Real pts4[] = {dd_points[idx_number][30], dd_points[idx_number][31], dd_points[idx_number][32]};
+ 		    if(PointInSquare(pts1,pts2,pts3,pts4,pos0_pbc,slip_case) ){
+		          double distance = distance_between_line_and_point3D(pos0_pbc,A,B);
+			  if(distance <= this->rmax){
+			    bool success (false);
+			    success = ComputeTemplateDisplacements(temp_disp,A,B,burg,norm,pos0_pbc);
+			    if(!success){
+			      barnett_disp[0] += disp_for_segment[0];
+			      barnett_disp[1] += disp_for_segment[1];
+			      barnett_disp[2] += disp_for_segment[2];			      
+			    } else {
+			      if(distance/this->rmax <= this->factor){
+				++count_pad_core;
+				barnett_disp[0] += (temp_disp[0]+disp_for_segment[0]);
+				barnett_disp[1] += (temp_disp[1]+disp_for_segment[1]);
+				barnett_disp[2] += (temp_disp[2]+disp_for_segment[2]);
+			      } else {
+				temp_ratio = (this->rmax - distance) / (this->rmax - this->rmax*this->factor);
+				++count_pad_around;
+				barnett_disp[0] += temp_disp[0]*temp_ratio+disp_for_segment[0];
+				barnett_disp[1] += temp_disp[1]*temp_ratio+disp_for_segment[1];
+				barnett_disp[2] += temp_disp[2]*temp_ratio+disp_for_segment[2];
+			      }
+			    }
+			  } else {
+			    barnett_disp[0] += disp_for_segment[0];
+			    barnett_disp[1] += disp_for_segment[1];
+			    barnett_disp[2] += disp_for_segment[2];
+			    ++count_far_field;
+			  } 
+
+		    } else {
+		      barnett_disp[0] += disp_for_segment[0];
+		      barnett_disp[1] += disp_for_segment[1];
+		      barnett_disp[2] += disp_for_segment[2];
+		      ++count_far_field;
+		    } // if(PointInSquare(pts ... )
+	      } //if(bmag/abs(bmag)>0)
+	    } //for (UInt j=0; j < num_neigh; ++j){
+	  } // for (UInt i=0; i < num_dd_pts;
+	  dislo_disp[0] = barnett_disp[0];
+	  dislo_disp[1] = barnett_disp[1];
+	  dislo_disp[2] = barnett_disp[2];
+	  applyDisplacement(at, dislo_disp);
+	}
+      }
+
+      STOPTIMER("applyDisplacement");
+      free(dd_points[0]);
+      free(dd_points);
+      dd_points = NULL;
+      //this->domC.updatePAD();
+    } // if(is_in_atomic ...)
+    
+  } // if(current 
+
+  //for (RefAtom  at = it.getFirst(); !it.end(); at =  it.getNext()){
+  IteratorAtoms it0 = this->domC.getContainer().getIterator();
+  Geometry* pad = GeometryManager::getManager().getGeometry(pad_geom);
+  for (RefAtom  at = it0.getFirst(); !it0.end(); at =  it0.getNext()){
+    if(pad->contains(at.position(0),at.position(1),at.position(2))) {
+      for (int i=0; i < 3; ++i){
+
+	at.velocity(i) = 0.0;
+	at.force(i) = 0.0;
+      }
+    }
+  }
+
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::PointInSquare(Real pts1[], Real pts2[],
+							 Real pts3[], Real pts4[],
+							 Real pts[],  UInt slip_case)
+{
+  double area0 = 0.0;
+  double area1  = AreaTriangle(pts1,pts3,pts4,slip_case);
+  double area2  = AreaTriangle(pts4,pts2,pts1,slip_case);
+  double area3  = AreaTriangle(pts1,pts2,pts3,slip_case);
+  double area4  = AreaTriangle(pts2,pts3,pts4,slip_case);
+  area0 = (fabs(area1)+fabs(area2)+fabs(area3)+fabs(area4))/2.;
+
+  double int_x,int_z;
+  if(intersectTwoD(pts1, pts3, pts2, pts4, &int_x, &int_z, slip_case)){
+    Real temp[3] = {0.0, 0.0, 0.0};
+    for (UInt i=0; i<3; ++i){
+      temp[i] = pts2[i];
+      pts2[i] = pts1[i];
+      pts1[i] = temp[i];
+    }
+  }
+
+  double tot_area = 0.0;
+  double tot_area1 = AreaTriangle(pts,pts1,pts2,slip_case);
+  double tot_area2 = AreaTriangle(pts,pts3,pts1,slip_case);
+  double tot_area3 = AreaTriangle(pts,pts4,pts3,slip_case);
+  double tot_area4 = AreaTriangle(pts,pts2,pts4,slip_case);
+
+  tot_area = fabs(tot_area1)+fabs(tot_area2)+fabs(tot_area3)+fabs(tot_area4);
+
+  if(area0+1.0 < tot_area)
+    return false;
+  else
+    return true;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *tdisp,
+									Real current_node[], 
+									Real next_node[], 
+									Real burger[],
+									Real normal[],
+									Real pos0[])
+{
+  Real burgers_x = burger[0];  Real burgers_y = burger[1];  Real burgers_z = burger[2];
+  Real nx = normal[0];         Real ny = normal[1];         Real nz = normal[2];
+  
+  UInt slip_case = 3;
+  if( fabs(nx)-1.0 == 0.0)
+    slip_case = 0;
+  else if( fabs(ny)-1.0 == 0.0)
+    slip_case = 1;
+  else if( fabs(nz)-1.0 == 0.0) {
+    LM_FATAL("not developed yet");
+    //slip_case = 2;
+  } else
+    LM_FATAL("cannot define slip case");
+
+  Real ax = current_node[0];   Real ay = current_node[1];   Real az = current_node[2];
+  Real bx = next_node[0];      Real by = next_node[1];      Real bz = next_node[2];
+  Real lx = bx-ax;             Real ly = by-ay;             Real lz = bz-az;
+  
+  Real lr = sqrt(lx*lx + ly*ly + lz*lz);
+  lx /= lr; ly /= lr; lz /= lr;
+  Real dd_line[] = {lx, ly, lz};
+  
+  Real ref_vec[] = {1.0, 0.0, 0.0};
+  if(slip_case == 0)
+    ref_vec[0] =-nx;
+  if(slip_case == 1)
+    ref_vec[0] = ny;
+  if(slip_case == 2){
+    LM_FATAL("not developed yet");
+    // ref_vec[0] = nz;
+  }
+  
+  Real cosn = ref_vec[2]*dd_line[2]+ref_vec[0]*dd_line[0];
+  Real sine = ref_vec[2]*dd_line[0]-ref_vec[0]*dd_line[2];
+  
+  std::vector<Real> Rmat (9, 0.);
+  if(slip_case == 0){    
+    Rmat[0] = nx;   Rmat[1] = 0.0;  Rmat[2] = 0.0;
+    Rmat[3] = 0.0;  Rmat[4] = cosn; Rmat[5] =-sine;
+    Rmat[6] = 0.0;  Rmat[7] = sine; Rmat[8] = cosn;
+  } else if(slip_case == 1){    
+    Rmat[0] = cosn; Rmat[1] = 0.0; Rmat[2] = -sine;
+    Rmat[3] = 0.0;  Rmat[4] = ny;  Rmat[5] = 0.0;
+    Rmat[6] = sine; Rmat[7] = 0.0; Rmat[8] = cosn;
+  } else if(slip_case == 2){
+    LM_FATAL("not developed yet");
+  }
+  
+  Real cx = pos0[0];  Real cy = pos0[1];  Real cz = pos0[2];
+  //Real cx = pos[0];  Real cy = pos[1];  Real cz = pos[2];
+
+  Real denom = (bx-ax)*(bx-ax) + (by-ay)*(by-ay) + (bz-az)*(bz-az);
+  Real nom = (ax-cx)*(bx-ax) + (ay-cy)*(by-ay) + (az-cz)*(bz-az);
+  Real t = -1.0*nom/denom;
+  Real v[3] = {ax+t*(bx-ax), ay+t*(by-ay), az+t*(bz-az)};
+  Real distance_from_dd_core0[3] = {cx-v[0], cy-v[1], cz-v[2]};
+  Real burgers_m = sqrt(burgers_x*burgers_x + burgers_y*burgers_y + burgers_z*burgers_z);
+  burgers_x/=burgers_m; 
+  burgers_y/=burgers_m; 
+  burgers_z/=burgers_m;
+  // character angle: angle between burgers vector and dislocation line
+  Real dangle = fabs(burgers_x*lx+burgers_y*ly+burgers_z*lz); 
+  Real dangle_deg = acos(dangle)*180.0/M_PI; // character angle (degree)
+  Real distance = fabs(90.0 - dangle_deg);   
+  Real cangle = distance + 90.0;             // change in a range between 90 and 180
+
+  if(burgers_m == 0.0)
+    LM_FATAL("No found burgers vector for neighbors");
+  
+  Real template_coords0[3] = {0.0, 0.0, 0.0};
+  template_coords0[0] = Rmat[0]*distance_from_dd_core0[0] +
+                        Rmat[1]*distance_from_dd_core0[1] +
+                        Rmat[2]*distance_from_dd_core0[2];
+  
+  template_coords0[1] = Rmat[3]*distance_from_dd_core0[0] +
+                        Rmat[4]*distance_from_dd_core0[1] +
+                        Rmat[5]*distance_from_dd_core0[2];
+  
+  template_coords0[2] = Rmat[6]*distance_from_dd_core0[0] +
+                        Rmat[7]*distance_from_dd_core0[1] +
+                        Rmat[8]*distance_from_dd_core0[2];
+
+  Real template_coords[2] = {0.0, 0.0};
+  if(slip_case == 0){
+    template_coords[0] = template_coords0[2];
+    template_coords[1] = template_coords0[0];
+  } else if (slip_case == 1){
+    template_coords[0] = template_coords0[2];
+    template_coords[1] = template_coords0[1];    
+  } else if (slip_case == 2){
+    LM_FATAL("not developed yet");
+    // template_coords[0] = template_coords0[1];
+    // template_coords[1] = template_coords0[2];
+  }
+  
+  Real nei_angles[2] = {0.0, 0.0};
+  UInt two_indices[2] = {1, 1};
+  compute_angle_ratio(cangle, two_indices, nei_angles);
+
+  Real dx[2] = {0.0, 0.0};
+  Real dy[2] = {0.0, 0.0};
+  Real dz[2] = {0.0, 0.0};
+
+  Real mdxlen = this->md_xrange0[1] - this->md_xrange0[0];
+  Real mdylen = this->md_yrange0[1] - this->md_yrange0[0];
+  Real mdzlen = this->md_zrange0[1] - this->md_zrange0[0];  
+
+  //loop two neighboring angle templates for interpolation
+  for (int j=0; j < 2; ++j) { 
+    Real disp_template0[]= {0.0, 0.0, 0.0};
+     
+    bool found_element = this->core_templates[two_indices[j]]-> 
+                               coreDispAtom(template_coords, 
+					    disp_template0);
+    if(!found_element)
+      return false;
+
+    Real tmp_angle = fabs(this->angle_between_b_and_x-cangle);
+
+    // Real disp_mag = sqrt( disp_template0[0]*disp_template0[0] + 
+    // 			  disp_template0[1]*disp_template0[1] + 
+    // 			  disp_template0[2]*disp_template0[2] );
+
+    if( (disp_template0[0] >= mdxlen) ||
+	(disp_template0[1] >= mdylen) ||
+	(disp_template0[2] >= mdzlen) ) {
+      DUMP("[WARNING] Too large displacements from the core templates: ("<<
+	   disp_template0[0]<<", "<<
+	   disp_template0[1]<<", "<<
+	   disp_template0[2]<<") for atom (" << 
+	   pos0[0] <<", " << pos0[1] << ", "  << pos0[2] << ")",DBG_MESSAGE);
+      return false;
+    }
+
+    dx[j] = disp_template0[2]*cos(tmp_angle/180.0*M_PI)+disp_template0[0]*sin(tmp_angle/180.0*M_PI);
+    dy[j] = disp_template0[1];
+    dz[j] = disp_template0[0]*cos(tmp_angle/180.0*M_PI)-disp_template0[2]*sin(tmp_angle/180.0*M_PI);
+  }
+  tdisp[0]=(dx[1]-dx[0])/(nei_angles[1]-nei_angles[0])*(cangle-nei_angles[0])+dx[0];
+  tdisp[1]=(dy[1]-dy[0])/(nei_angles[1]-nei_angles[0])*(cangle-nei_angles[0])+dy[0];
+  tdisp[2]=(dz[1]-dz[0])/(nei_angles[1]-nei_angles[0])*(cangle-nei_angles[0])+dz[0];
+  return true;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::ComputeAnalyticDisplacements(Real *analytic_disp,Real B[], Real A[], Real burg[], Real pos0[])
+{
+  // Compute closure point for given AB segment
+  Real C[3] = { 0.0, 0.0, 0.0 };
+  this->domA.computeClosurePoint(B,A,burg,C);
+  
+  // Compute point P1, projected point of C on line consisted to A and Ab
+  Real P1[3] = { 0.0, 0.0, 0.0 };
+  this->domA.computeProjectedPoint(B,C,burg,P1);
+  
+  // Compute point P2, projected point of C on line consisted to B and Bb
+  Real P2[3] = { 0.0, 0.0, 0.0 };
+  this->domA.computeProjectedPoint(A,C,burg,P2);
+  
+  Real dispPointU1[3] = {0.0, 0.0, 0.0};
+  this->domA.computeBarnett(P2,B,A,burg,dispPointU1,pos0,this->pois0);
+    
+  analytic_disp[0] += dispPointU1[0];
+  analytic_disp[1] += dispPointU1[1];
+  analytic_disp[2] += dispPointU1[2];
+  
+  Real dispPointU2[3] = {0.0, 0.0, 0.0};
+  this->domA.computeBarnett(P1,B,P2,burg,dispPointU2,pos0,this->pois0);
+  analytic_disp[0] += dispPointU2[0];
+  analytic_disp[1] += dispPointU2[1];
+  analytic_disp[2] += dispPointU2[2];
+  
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::ComputeOffsetParallelCurve(UInt num_dd_pts,
+								      Real **dd_points)
+{
+
+  for (UInt i=0; i < num_dd_pts; ++i){
+    Real angles[2] = {0.0, 0.0};
+    Real count = 2.0;
+    Real node_x = dd_points[i][2];
+    Real node_y = dd_points[i][3];
+    Real node_z = dd_points[i][4];
+    Real current_node[3] = {node_x, node_y, node_z};
+    UInt slip_case = 3;
+
+    for (UInt j=0; j < 2; ++j){
+      Real next_x = dd_points[i][6+j*11];
+      Real next_y = dd_points[i][7+j*11];
+      Real next_z = dd_points[i][8+j*11];
+
+      Real next_nx= dd_points[i][12+j*11];
+      Real next_ny= dd_points[i][13+j*11];
+      Real next_nz= dd_points[i][14+j*11];
+      
+      Real angle_between_neighbor = 0.0;
+      
+      if( fabs(next_nx)-1.0 == 0.0){
+	angle_between_neighbor = atan2(next_y-node_y, next_z-node_z);
+	slip_case = 0;
+      }else if( fabs(next_ny)-1.0 == 0.0){
+	angle_between_neighbor = atan2(next_z-node_z, next_x-node_x);
+	slip_case = 1;
+      }else if( fabs(next_nz)-1.0 == 0.0){
+	angle_between_neighbor = atan2(next_x-node_x, next_y-node_y);
+	slip_case = 2;
+      } else
+	LM_FATAL("cannot define slip case");
+	  
+      angles[j] = angle_between_neighbor;
+    }
+
+    Real avgangle = (angles[0]+angles[1])/count;
+    // if(fabs(count-1.0)<1e-2)
+    //   avgangle += M_PI/2.;
+      
+    Real dX1[3] = {0.0, 0.0, 0.0};
+    Real dX2[3] = {0.0, 0.0, 0.0};
+    computeOffset(current_node,avgangle,dX1,dX2,slip_case);
+
+    if(count != 0.0){
+      if( isnan(dX1[0])||isnan(dX1[1])||isnan(dX1[2])||
+	  isnan(dX2[0])||isnan(dX2[1])||isnan(dX2[2]) )
+	LM_FATAL("wrong dX1 and dX2");
+    }
+
+    angles[0] = radian2degree(angles[0]);
+    angles[1] = radian2degree(angles[1]);
+    avgangle = (angles[0] + angles[1])/count;
+    findCorrectOffsets(avgangle,dX1,dX2,slip_case);
+
+    dd_points[i][27] = node_x + dX1[0];
+    dd_points[i][28] = node_y + dX1[1];
+    dd_points[i][29] = node_z + dX1[2];
+    dd_points[i][30] = node_x + dX2[0];
+    dd_points[i][31] = node_y + dX2[1];
+    dd_points[i][32] = node_z + dX2[2];      
+
+  }
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::computeOffset(Real *current_node,
+							 Real ang,
+							 Real *dX1,
+							 Real *dX2,
+							 UInt slip_case)
+{
+  Real rmax = this->rmax;
+  Real slope = tan(ang);
+
+  Real val1 = sqrt(rmax*rmax / (1.0+slope*slope));
+  Real val2 = sqrt(rmax*rmax - rmax*rmax / (1.0+slope*slope));
+  Real val3 =-sqrt(rmax*rmax / (1.0+slope*slope));
+  Real val4 =-sqrt(rmax*rmax - rmax*rmax / (1.0+slope*slope));
+    
+  if(slip_case == 0){
+    dX1[0] = 0.0;
+    dX1[1] = val1;
+    dX1[2] = val2;
+    dX2[0] = 0.0;
+    dX2[1] = val3;
+    dX2[2] = val4;
+  } else if(slip_case == 1){
+    dX1[0] = val1;
+    dX1[1] = 0.0;
+    dX1[2] = val2;
+    dX2[0] = val3;
+    dX2[1] = 0.0;
+    dX2[2] = val4;
+  } else if(slip_case == 2){
+    dX1[0] = val1;
+    dX1[1] = val2;
+    dX1[2] = 0.0;
+    dX2[0] = val3;
+    dX2[1] = val4;
+    dX2[2] = 0.0;
+  } else 
+    LM_FATAL("cannot define angle with neighbor");    
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::findCorrectOffsets(Real ang,
+							      Real *dX1,
+							      Real *dX2,
+							      UInt slip_case)
+{
+  Real dev = 1e+5;
+  Real saved_i = 1.0;
+  Real saved_k = 1.0;
+
+  for (int i=-1; i<3; ){
+    for (int k=-1; k<3; ){
+      Real tmp = -1.0;
+      if(slip_case == 0)
+	tmp = fabs(radian2degree(atan2(dX2[1]*(Real)i,dX2[2]*(Real)k))-ang);
+      else if(slip_case == 1)
+	tmp = fabs(radian2degree(atan2(dX2[2]*(Real)i,dX2[0]*(Real)k))-ang);
+      else if(slip_case == 2)
+	tmp = fabs(radian2degree(atan2(dX2[0]*(Real)i,dX2[1]*(Real)k))-ang);
+      else 
+	LM_FATAL("unknown slip_case");
+
+      if(tmp<dev){
+	dev = tmp;
+	saved_i = (Real) i;
+	saved_k = (Real) k;
+      }
+      k+=2;
+    }
+    i+=2;
+  }
+
+  if(slip_case == 0){
+    dX1[0] = dX1[0];
+    dX1[1] = dX1[1]*saved_i;
+    dX1[2] = dX1[2]*saved_k;
+    
+    dX2[0] = dX2[0];
+    dX2[1] = dX2[1]*saved_i;
+    dX2[2] = dX2[2]*saved_k;
+  }
+  else if (slip_case == 1) {
+    dX1[0] = dX1[0]*saved_k;
+    dX1[1] = dX1[1];
+    dX1[2] = dX1[2]*saved_i;
+    
+    dX2[0] = dX2[0]*saved_k;
+    dX2[1] = dX2[1];
+    dX2[2] = dX2[2]*saved_i;
+  } else if (slip_case == 2){
+    dX1[0] = dX1[0]*saved_i;
+    dX1[1] = dX1[1]*saved_k;
+    dX1[2] = dX1[2];
+    
+    dX2[0] = dX2[0]*saved_i;
+    dX2[1] = dX2[1]*saved_k;
+    dX2[2] = dX2[2];
+  } 
+
+  return;
+}
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::compute_angle_ratio(Real angle, 
+							       UInt *two_indices, 
+							       Real *two_angles)
+{
+  // to enforce the specific core template
+  // if(this->use_specific_template) {
+  //   angle = this->specific_template_angle;
+  // } else {
+    if(angle < 90.0){
+      angle = 180.0-angle;
+    }
+    else if ((180.0<angle) && (angle<=270.0)){
+      angle = 360.0-angle;
+    }
+    else if ((270.0<angle) && (angle<=360.0)){
+      angle = angle-180.0;
+    }
+  // }
+
+  for (UInt j=0; j < this->num_templates-1; ++j){
+    two_angles[0] = this->core_templates[j]->get_theta();
+    two_angles[1] = this->core_templates[j+1]->get_theta();
+    two_indices[0] = j;
+    two_indices[1] = j+1;
+    if((angle-two_angles[0])*(angle-two_angles[1])<=0.0){
+      break;}
+  }
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::in_side_ellipse(double pos[], double rmax, double rmin, double *factor)
+{
+  double eq = ( (pos[0]/rmax)*(pos[0]/rmax)+(pos[1]/rmin)*(pos[1]/rmin) );
+  double val = 1.0 - eq;
+  if(val >= 0.0){
+    *factor = sqrt(eq);
+    return true;
+  }
+  else{
+    *factor = sqrt(eq);
+    return false;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::is_it_infinite_connection(UInt index0, UInt *index0_infinite)
+{
+  
+  int int_index0_infinite;
+  bool found = this->domA.getPairedIndex(index0, &int_index0_infinite);
+  if(found){
+    *index0_infinite = (UInt) int_index0_infinite;
+    return true;
+  }else
+    return false;
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::shear_strain(RefAtom at,Real disp[])
+{
+  Real eps_yx = this->shear_stresses[1]/this->mu0;
+  Real eps_yz = this->shear_stresses[3]/this->mu0;
+
+  Real eps_xy = this->shear_stresses[0]/this->mu0;
+  Real eps_zy = this->shear_stresses[2]/this->mu0;
+
+  disp[0] = eps_yx*at.position0(1);
+  disp[1] = eps_xy*at.position0(0) + eps_zy*at.position0(2);
+  disp[2] = eps_yz*at.position0(1);
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::tilt_strain(RefAtom at,Real disp[])
+{
+  //  Real LX = this->md_box_lengths[0];
+  Real LY = this->md_box_lengths[1];
+  Real LZ = this->md_box_lengths[2];
+
+  // Real LY = fabs(this->md_yrange[1]) + fabs(this->md_yrange[0]);
+  // Real LZ = fabs(this->md_zrange[1]) + fabs(this->md_zrange[0]);
+    
+  Real eps_xy = this->tilt_stresses[0]/this->mu0;
+  Real eps_xz = this->tilt_stresses[1]/this->mu0;
+  Real eps_yz = this->tilt_stresses[2]/this->mu0;
+
+  disp[0] = -1.0*eps_xy*(at.position0(1) + LY/2.0) - 1.0*eps_xz*(at.position0(2) + LZ/2.0);
+  //disp[1] = -1.0*eps_yz*(at.position0(2) + LZ/2.0); // full dislocation
+  disp[1] = -1.0*eps_yz*(at.position0(2) + LZ/2.0); // half dislocation
+  disp[2] = 0.0;
+}
+
+/* -------------------------------------------------------------------------- */
+inline void template_disp(Real a[], Real b[], Real c[], 
+			  Real Su[], Real SxInv[], Real atom_coords[], Real disp[]){
+  UInt index[3][3] = {{0,1,2},{3,4,5},{6,7,8}};
+  for (UInt i = 0; i < 3; ++i) {
+    disp[i]=0.0;
+    for (UInt j = 0; j < 3; ++j) {
+      for (UInt k = 0; k < 3; ++k) {
+	disp[i] += Su[index[i][j]] * SxInv[index[j][k]] * atom_coords[k];
+      }
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename RefAtom, typename IteratorAtoms,bool use_template>
+bool TwoDTemplate<RefAtom, IteratorAtoms, use_template>::coreDispAtom(double pos_core[], 
+								      double disp[]){
+  int elem_num = findElement(pos_core);  
+  if(elem_num != -1){
+    double atom_coord[] = {1.0, pos_core[0], pos_core[1]};
+    template_disp(this->coords[this->connectivity[elem_num][0]],
+		  this->coords[this->connectivity[elem_num][1]],
+		  this->coords[this->connectivity[elem_num][2]],
+		  this->shape[elem_num],
+		  this->x_l_transition[elem_num],
+		  atom_coord, disp);  
+  }
+  else{
+    return false;
+  }
+  return true;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::close_dislocation_loop(UInt num_dd_pts, 
+								  Real **dd_points,
+								  UInt data_length,
+								  UInt num_dd_pts_global,
+								  Real *dd_points_global,
+								  UInt global_data_length){
+
+  bool added_point_in_infinity(false);
+  UInt count=0;   double idx_real = 0.0;
+  UInt num_neigh = 0;  Real nbr_idx = 0.0;
+  double nbr_x,nbr_y,nbr_z;
+  double nbr_x_infinite = 0.0;
+  double nbr_y_infinite = 0.0;
+  double nbr_z_infinite = 0.0;
+  double crr_x,crr_y,crr_z;
+  double bx,by,bz;
+  double nx,ny,nz;
+  //double maxdist = this->domA.getMaxSeg();
+  double maxdist = (this->dd_xrange[1] - this->dd_xrange[0])*0.5;
+  UInt count2=0;
+  
+  for (UInt i = 0; i<num_dd_pts_global; ++i){
+    if(count >= num_dd_pts)
+      LM_FATAL("considered dd_points ("<<count<<
+	       ") are more than allocated memory size ("<< num_dd_pts <<")");
+    
+    for(UInt j = 0; j < data_length; ++j) {
+      dd_points[count][j] = 0.0;
+    }
+
+    
+    idx_real = dd_points_global[count2];
+    num_neigh = (UInt) dd_points_global[count2+1];
+
+    crr_x = dd_points_global[count2+2];
+    crr_y = dd_points_global[count2+3];
+    crr_z = dd_points_global[count2+4];
+    
+    dd_points[count][0] = idx_real;
+    dd_points[count][1] = (Real) num_neigh;
+    dd_points[count][2] = crr_x;
+    dd_points[count][3] = crr_y;
+    dd_points[count][4] = crr_z;
+    
+    for (unsigned int n = 0; n < num_neigh; ++n){
+      nbr_idx = dd_points_global[count2+6+n*10];
+      nbr_x = dd_points_global[count2+7+n*10];
+      nbr_y = dd_points_global[count2+8+n*10];
+      nbr_z = dd_points_global[count2+9+n*10];
+      
+      bx = dd_points_global[count2+10+n*10];
+      by = dd_points_global[count2+11+n*10];
+      bz = dd_points_global[count2+12+n*10];
+
+      nx = dd_points_global[count2+13+n*10];
+      ny = dd_points_global[count2+14+n*10];
+      nz = dd_points_global[count2+15+n*10];
+
+      double dist = sqrt((nbr_x-crr_x)*(nbr_x-crr_x)+
+			 (nbr_y-crr_y)*(nbr_y-crr_y)+
+      			 (nbr_z-crr_z)*(nbr_z-crr_z));
+
+      UInt nbr_idx0_infinite = 0;
+      Real nbr_idx_infinite_real = 0.0;
+      
+      bool found (false);
+      UInt idx0 = (UInt) dd_points_global[count2+5];
+      
+      if( (this->close_in_infinity) && 
+	  (is_it_infinite_connection(idx0, &nbr_idx0_infinite)) && 
+	  (num_neigh == 1) ){
+	// connectivity over an infinity boundary for single neighbors nodes: frank-read sources
+
+	UInt count3 = 0;
+	for (UInt j = 0; j<num_dd_pts_global; ++j){  
+	  UInt tmp = (UInt) dd_points_global[count3+5];
+	  UInt nbnbr = (UInt) dd_points_global[count3+1];
+	  if(((tmp-nbr_idx0_infinite) < 1e-2) && (nbnbr == 1)){
+	    nbr_idx_infinite_real = dd_points_global[count3];
+	    nbr_x_infinite = dd_points_global[count3+2];
+	    nbr_y_infinite = dd_points_global[count3+3];
+	    nbr_z_infinite = dd_points_global[count3+4];
+	    found = true;
+	  }
+	  count3 += global_data_length;
+	}
+	
+	if(!found)
+	  LM_FATAL("not found a node infinitely connected for idx0 "<<idx0);
+
+	DUMP("infinity points are considered between "<<
+	     idx0<<" ("<<crr_x<<", "<<crr_y<<", "<<crr_z<<") and "<<
+	     nbr_idx0_infinite<<" ("<<nbr_x_infinite<<", "<<nbr_y_infinite<<", "<<nbr_z_infinite<<") in ("<<
+	     this->close_direction[0]<<", "<<this->close_direction[1]<<", "<<this->close_direction[2]<<") direction",DBG_MESSAGE);
+	
+	dd_points[count][1] = 2.0;
+
+	dd_points[count][5] = nbr_idx;
+	dd_points[count][6] = nbr_x;
+	dd_points[count][7] = nbr_y;
+	dd_points[count][8] = nbr_z;
+	dd_points[count][9] = bx;
+	dd_points[count][10]= by;
+	dd_points[count][11]= bz;
+	dd_points[count][12]= nx;
+	dd_points[count][13]= ny;
+	dd_points[count][14]= nz;
+	
+	// it should be defined correctly in computeoffset
+	dd_points[count][15]=-2.222;
+
+	dd_points[count][16] = -1.0*idx_real-10000.0;
+	dd_points[count][17] = crr_x + this->close_direction[0]*1E+3;
+	dd_points[count][18] = crr_y + this->close_direction[1]*1E+3;
+	dd_points[count][19] = crr_z + this->close_direction[2]*1E+3;
+	dd_points[count][20] =-1.0*bx;
+	dd_points[count][21] =-1.0*by;
+	dd_points[count][22] =-1.0*bz;
+	dd_points[count][23] = nx;
+	dd_points[count][24] = ny;
+	dd_points[count][25] = nz;	
+
+	// it should be defined correctly in computeoffset
+	dd_points[count][26] = -2.222;
+
+	dd_points[count+1][0] = -1.0*idx_real-10000.0;;
+	dd_points[count+1][1] =  2.0;
+	dd_points[count+1][2] = crr_x + this->close_direction[0]*1E+3;
+	dd_points[count+1][3] = crr_y + this->close_direction[1]*1E+3;
+	dd_points[count+1][4] = crr_z + this->close_direction[2]*1E+3;
+
+	dd_points[count+1][5] = idx_real;
+	dd_points[count+1][6] = crr_x;
+	dd_points[count+1][7] = crr_y;
+	dd_points[count+1][8] = crr_z;
+	dd_points[count+1][9] = bx;
+	dd_points[count+1][10]= by;
+	dd_points[count+1][11]= bz;
+	dd_points[count+1][12]= nx;
+	dd_points[count+1][13]= ny;
+	dd_points[count+1][14]= nz;	
+	
+	dd_points[count+1][15]=-2.222;
+	
+	dd_points[count+1][16] = -1.0*nbr_idx_infinite_real-10000.0;;
+	dd_points[count+1][17] = nbr_x_infinite + this->close_direction[0]*1E+3;
+	dd_points[count+1][18] = nbr_y_infinite + this->close_direction[1]*1E+3;
+	dd_points[count+1][19] = nbr_z_infinite + this->close_direction[2]*1E+3;
+	dd_points[count+1][20] = -1.0*bx;
+	dd_points[count+1][21] = -1.0*by;
+	dd_points[count+1][22] = -1.0*bz;
+	dd_points[count+1][23] = nx;
+	dd_points[count+1][24] = ny;
+	dd_points[count+1][25] = nz;	
+	
+	dd_points[count+1][26]=-2.222;
+	
+	added_point_in_infinity = true;
+
+	//      } else if ((close_in_infinity) && (num_neigh == 2) && (dist > 5.0*maxdist)) {
+      } else if ((close_in_infinity) && (num_neigh == 2) && (dist > maxdist/3.*2.)) {
+	// connectivity over an infinity boundary for double neighbors nodes: straight dislocation
+	dd_points[count][5+n*11] = -1.0*dd_points[count][0]-10000.0;
+	dd_points[count][6+n*11] = crr_x + this->close_direction[0]*1E+3;
+	dd_points[count][7+n*11] = crr_y + this->close_direction[1]*1E+3;
+	dd_points[count][8+n*11] = crr_z + this->close_direction[2]*1E+3;
+	dd_points[count][9+n*11] = bx;
+	dd_points[count][10+n*11]= by;
+	dd_points[count][11+n*11]= bz;
+	dd_points[count][12+n*11]= nx;
+	dd_points[count][13+n*11]= ny;
+	dd_points[count][14+n*11]= nz;
+
+	// it should be defined correctly in computeoffset
+	dd_points[count][15+n*8] = -2.222;
+
+	dd_points[count+1][0] = -1.0*dd_points[count][0]-10000.0;
+	dd_points[count+1][1] =  2.0;
+	dd_points[count+1][2] = crr_x + this->close_direction[0]*1E+3;
+	dd_points[count+1][3] = crr_y + this->close_direction[1]*1E+3;
+	dd_points[count+1][4] = crr_z + this->close_direction[2]*1E+3;
+
+	dd_points[count+1][5] = dd_points[count][0];
+	dd_points[count+1][6] = crr_x;
+	dd_points[count+1][7] = crr_y;
+	dd_points[count+1][8] = crr_z;
+	dd_points[count+1][9] = -1.0*bx;
+	dd_points[count+1][10] = -1.0*by;
+	dd_points[count+1][11] = -1.0*bz;
+	dd_points[count+1][12] = nx;
+	dd_points[count+1][13] = ny;
+	dd_points[count+1][14] = nz;
+
+	// it should be defined correctly in computeoffset
+	dd_points[count+1][15] = -2.222;
+
+	dd_points[count+1][16] = -1.0*nbr_idx-10000.0;
+	dd_points[count+1][17] = nbr_x + this->close_direction[0]*1E+3;
+	dd_points[count+1][18] = nbr_y + this->close_direction[1]*1E+3;
+	dd_points[count+1][19] = nbr_z + this->close_direction[2]*1E+3;
+	dd_points[count+1][20] = bx;
+	dd_points[count+1][21] = by;
+	dd_points[count+1][22] = bz;
+	dd_points[count+1][23] = nx;
+	dd_points[count+1][24] = ny;
+	dd_points[count+1][25] = nz;
+
+	//it should be defined correctly in computeoffset
+	dd_points[count+1][26] = -2.222;
+	
+	DUMP("Implicit infinity connection between "<<idx0<<" ("<< 
+	     dd_points[count][2]<<", "<< 
+	     dd_points[count][3]<<", "<< 
+	     dd_points[count][4]<<") and "<<dd_points[count+1][5]<<" ("<<
+	     nbr_x<<", "<<
+	     nbr_y<<", "<<
+	     nbr_z<<").",DBG_MESSAGE);
+
+	added_point_in_infinity = true;
+
+      } else if (num_neigh == 1) {
+	//	&& (this->detect_partial)) {
+	// straight connection between two single neighbor node: partial detection
+	dd_points[count][5] = nbr_idx;
+	dd_points[count][6] = nbr_x;
+	dd_points[count][7] = nbr_y;
+	dd_points[count][8] = nbr_z;
+	dd_points[count][9] = bx;
+	dd_points[count][10]= by;
+	dd_points[count][11]= bz;
+	dd_points[count][12]= nx;
+	dd_points[count][13]= ny;
+	dd_points[count][14]= nz;	
+
+	//it should be defined correctly in computeoffset
+	dd_points[count][15] = -2.222;
+
+	Real temp_val = 1e+4;
+	//IteratorDDNodes nodes_loop3 = this->domA.getContainerNodes().getIterator();
+	// Real tmpx,tmpy,tmpz;
+
+	UInt count3 = 0;
+	for (UInt j = 0; j<num_dd_pts_global; ++j){
+	  UInt num_neigh0 = (UInt) dd_points_global[count3+1];
+	  Real dist0 = sqrt( (dd_points_global[count3+2]-crr_x)*(dd_points_global[count3+2]-crr_x) + 
+			     (dd_points_global[count3+3]-crr_y)*(dd_points_global[count3+3]-crr_y) + 
+			     (dd_points_global[count3+4]-crr_z)*(dd_points_global[count3+4]-crr_z));
+
+	  if( (num_neigh0 == 1) && // has to be terminated in MD domain
+	      (0.1<dist0) &&       // avoid self selection
+	      (dist0<temp_val) &&  // find the node minimum distance
+	      (fabs(dd_points_global[count3+3]-crr_y)<1.0) ){ // avoid chosing the node in different slip plane
+	    temp_val = dist;
+	    dd_points[count][16] = (Real) dd_points_global[count3];
+	    dd_points[count][17] = dd_points_global[count3+2];
+	    dd_points[count][18] = dd_points_global[count3+3];
+	    dd_points[count][19] = dd_points_global[count3+4];
+
+	    DUMP("Straight connection between the two fixed DD nodes "<<
+		 "("<<dd_points[count][2]<<", "<<dd_points[count][3]<< ", "<< dd_points[count][4]<<") and "<<
+		 "("<<dd_points_global[count3+2]<<", "<<dd_points_global[count3+3]<<", "<<dd_points_global[count3+4]<<").",DBG_MESSAGE);
+	  }
+	  count3 += global_data_length;
+	}
+	
+
+       	// DUMP("Partial connection between "<<
+	//      "("<<dd_points[count][2]<<", "<<dd_points[count][3]<< ", "<< dd_points[count][4]<<") and "<<
+	//      "("<<tmpx<<", "<<tmpy<<", "<<tmpz<<").",DBG_MESSAGE);
+	
+	dd_points[count][1]  = 2.0;
+	dd_points[count][20] = -1.0*dd_points[count][9];
+	dd_points[count][21] = -1.0*dd_points[count][10];
+	dd_points[count][22] = -1.0*dd_points[count][11];
+	dd_points[count][23] = dd_points[count][12];
+	dd_points[count][24] = dd_points[count][13];
+	dd_points[count][25] = dd_points[count][14];
+	
+	//it should be defined correctly in computeoffset
+	dd_points[count][26] = -2.222;
+
+      } else {
+	// normal connection
+	dd_points[count][5+n*11] = nbr_idx;
+	dd_points[count][6+n*11] = nbr_x;
+	dd_points[count][7+n*11] = nbr_y;
+	dd_points[count][8+n*11] = nbr_z;
+	dd_points[count][9+n*11] = bx;
+	dd_points[count][10+n*11]= by;
+	dd_points[count][11+n*11]= bz;
+	dd_points[count][12+n*11]= nx;
+	dd_points[count][13+n*11]= ny;
+	dd_points[count][14+n*11]= nz;	
+
+	// it should be defined correctly in computeoffset
+	dd_points[count][15+n*11] = -2.222;
+      }
+    }
+    if(added_point_in_infinity){
+      count += 2;
+      added_point_in_infinity = false;
+    } else {
+      count += 1;
+    }
+    count2 += global_data_length;
+  }
+  return;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+  UInt CADD_template<DomainDD,DomainMD,Dim>::CollectingLocalDDpoints(double *dd_points0_local, 
+								     int num_dd_pts0_local,
+								     int local_data_length){
+  int  count = 0;
+  IteratorDDNodes DDnodes = this->domA.getContainerNodes().getIterator();
+  //UInt num_dd_pts0_local = this->domA.getNBNodes();
+  bool problem_in_neigh = false;
+
+  for (RefDDNode node = DDnodes.getFirst(); !DDnodes.end(); node = DDnodes.getNext()){
+    double idx;
+    idx = (double) node.getIndex();
+    
+    double idx0;
+    idx0 = (double) node.getIndex0();
+    
+    int num_neigh = node.getNbrOfNeighs();
+    
+    double crr_x = roundf(node.position(0)*10.0)/10.0;
+    double crr_y = roundf(node.position(1)*10.0)/10.0;
+    double crr_z = roundf(node.position(2)*10.0)/10.0;
+    if(num_neigh >= 3){
+      DUMP("[collectingLocalDDpoints] problem in DD node idx"<<idx<<
+	   " ("<<crr_x<<", "<<crr_y<<", "<<crr_z<<"): number of neighbors " << num_neigh,DBG_MESSAGE);
+      num_neigh =2 ;
+      problem_in_neigh = true;
+    }
+    dd_points0_local[count] = idx;
+    dd_points0_local[count+1] = (double) num_neigh;
+    dd_points0_local[count+2] = crr_x;
+    dd_points0_local[count+3] = crr_y;
+    dd_points0_local[count+4] = crr_z;
+    
+    dd_points0_local[count+5] = (double) idx0;
+    
+    for (int n = 0; n < num_neigh; ++n){
+      double nbr_idx;
+      nbr_idx= (double) node.getNeighborNodeIndex(n);
+      
+      double nbr_x = roundf(node.getNeighborNodeCoord(n,0)*10.0)/10.0;
+      double nbr_y = roundf(node.getNeighborNodeCoord(n,1)*10.0)/10.0;
+      double nbr_z = roundf(node.getNeighborNodeCoord(n,2)*10.0)/10.0;
+      
+      double bx = node.burgersVectorX(n);
+      double by = node.burgersVectorY(n);
+      double bz = node.burgersVectorZ(n);
+      
+      double nx = node.normalVectorX(n);
+      double ny = node.normalVectorY(n);
+      double nz = node.normalVectorZ(n);
+      
+      dd_points0_local[count+6+n*10] = nbr_idx;
+      dd_points0_local[count+7+n*10] = nbr_x;
+      dd_points0_local[count+8+n*10] = nbr_y;
+      dd_points0_local[count+9+n*10] = nbr_z;
+      dd_points0_local[count+10+n*10]= bx;
+      dd_points0_local[count+11+n*10]= by;
+      dd_points0_local[count+12+n*10]= bz;
+      dd_points0_local[count+13+n*10]= nx;
+      dd_points0_local[count+14+n*10]= ny;
+      dd_points0_local[count+15+n*10]= nz;
+      
+    }
+    count += local_data_length;
+  }
+  
+  if(this->dd_points_out){
+    
+    UInt my_rank_in_DD = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_dd);    
+    std::stringstream fname0;
+    fname0 << this->directory_dd_points << "/local_dd_points0_step"<< current_step << ".txt.proc"<<my_rank_in_DD;
+    std::ofstream myfile0;
+    for (int i=0; i<num_dd_pts0_local*local_data_length; ++i){
+      if (!myfile0.is_open()){
+	myfile0.open(fname0.str().c_str());
+      }
+      myfile0 << dd_points0_local[i] << "\t";
+      if(i%local_data_length == 0)
+	myfile0 << std::endl;
+	
+    }
+    myfile0.close();
+  }	
+  if(problem_in_neigh)
+    return 1;
+  else
+    return 0;
+}
+
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::coarse_dislocation_loop(UInt *num_dd_pts, 
+								   Real **dd_points,
+								   UInt num_dd_pts0, 
+								   Real **dd_points0){
+  std::vector<UInt> indices;
+  UInt master_count = 0;
+  Real burg[] = {0.0, 0.0, 0.0};
+  Real norm[] = {0.0, 0.0, 0.0};  
+  Real ci = 0.;
+  Real cp[] = {0.0, 0.0, 0.0};
+
+  for (UInt i = 0; i < num_dd_pts0; ++i){
+    if( !(std::find(indices.begin(), indices.end(), i)!=indices.end()) ){
+
+      UInt count = 0;
+      Real ci0 = dd_points0[i][0];
+      Real cp0[] = {dd_points0[i][2], dd_points0[i][3], dd_points0[i][4]};
+
+      if(master_count >= num_dd_pts0){
+	DUMP("[coarse_dislocation_loop] exit 1",DBG_MESSAGE);
+	return false;
+      }
+
+      dd_points[master_count][0] = ci0;    // idx
+      dd_points[master_count][1] = 2.0;   // #nbr
+      dd_points[master_count][2] = cp0[0]; // x-coord
+      dd_points[master_count][3] = cp0[1]; // y-coord
+      dd_points[master_count][4] = cp0[2]; // z-coord
+      
+      master_count += 1;
+      count += 1;
+
+      ci = ci0;
+      cp[0] = cp0[0];
+      cp[1] = cp0[1];
+      cp[2] = cp0[2];
+      
+      indices.push_back(i);
+
+      bool loop_start (true);
+      bool not_finish (true);
+
+      while(not_finish){
+	if (!loop_start) {
+	  if(is_it_closed(cp,cp0,ci,ci0)){
+	    not_finish = false;
+
+	    if(master_count-1 >= num_dd_pts0){
+	      DUMP("[coarse_dislocation_loop] exit 2",DBG_MESSAGE);
+	      return false;
+	    }
+
+	    dd_points[master_count-1][5] = ci0; // idx-nbr1
+	    dd_points[master_count-1][6] = cp0[0]; // x-coord-nbr1
+	    dd_points[master_count-1][7] = cp0[1]; // y-coord-nbr1
+	    dd_points[master_count-1][8] = cp0[2]; // z-coord-nbr1
+	    dd_points[master_count-1][9] = burg[0]; // bx-nbr1
+	    dd_points[master_count-1][10]= burg[1]; // by-nbr1
+	    dd_points[master_count-1][11]= burg[2]; // bz-nbr1
+	    dd_points[master_count-1][12]= norm[0]; // bx-nbr1
+	    dd_points[master_count-1][13]= norm[1]; // by-nbr1
+	    dd_points[master_count-1][14]= norm[2]; // bz-nbr1	    
+	    dd_points[master_count-1][15]=-2.222;
+
+	    dd_points[master_count-count][16] = dd_points[master_count-1][0]; // idx-nbr2
+	    dd_points[master_count-count][17] = dd_points[master_count-1][2]; // x-coord-nbr2
+	    dd_points[master_count-count][18] = dd_points[master_count-1][3]; // y-coord-nbr2
+	    dd_points[master_count-count][19] = dd_points[master_count-1][4]; // z-coord-nbr2
+	    dd_points[master_count-count][20] = -1.0*burg[0]; // bx-nbr2
+	    dd_points[master_count-count][21] = -1.0*burg[1]; // by-nbr2
+	    dd_points[master_count-count][22] = -1.0*burg[2]; // bz-nbr2
+	    dd_points[master_count-count][23] = norm[0]; // bx-nbr2
+	    dd_points[master_count-count][24] = norm[1]; // by-nbr2
+	    dd_points[master_count-count][25] = norm[2]; // bz-nbr2	    
+	    dd_points[master_count-count][26]=-2.222;	    
+	    
+	    count = 0;
+	    break;
+
+	  }
+	}
+	UInt count_inside = 0;
+	bool straight (true);
+
+	while(straight){
+	  Real n1[] = {dd_points0[i][6], dd_points0[i][7], dd_points0[i][8]};
+	  Real b1mag = dd_points0[i][9]*cos(this->angle_between_b_and_x/180.0*M_PI) + 
+	               dd_points0[i][11]*sin(this->angle_between_b_and_x/180.0*M_PI);
+	  Real n1idx_real = dd_points0[i][15];
+	  UInt n1idx = (UInt) n1idx_real;
+
+	  Real n2[] = {dd_points0[i][17], dd_points0[i][18], dd_points0[i][19]};
+	  Real b2mag = dd_points0[i][20]*cos(this->angle_between_b_and_x/180.0*M_PI) + 
+	               dd_points0[i][22]*sin(this->angle_between_b_and_x/180.0*M_PI);
+	  Real n2idx_real = dd_points0[i][26];
+	  UInt n2idx = (UInt) n2idx_real;
+
+	  UInt saved_i = i;
+	  UInt tmp = find_one_direction(n1,n2,b1mag,b2mag,n1idx,n2idx,&i);
+	  if((tmp == 0) && (master_count == 1)){
+	    burg[0] = 1.0*dd_points0[saved_i][9];
+	    burg[1] = 1.0*dd_points0[saved_i][10];
+	    burg[2] = 1.0*dd_points0[saved_i][11];
+	  } else if ((tmp == 1) && (master_count == 1)){
+	    burg[0] = -1.0*dd_points0[saved_i][9];
+	    burg[1] = -1.0*dd_points0[saved_i][10];
+	    burg[2] = -1.0*dd_points0[saved_i][11];	    
+	  }
+	  norm[0] = dd_points0[saved_i][12];
+	  norm[1] = dd_points0[saved_i][13];
+	  norm[2] = dd_points0[saved_i][14];
+	  
+	  // check whether this local connection is important or not
+	  Real area_in_yplane1 = AreaTriangle(cp, n1, n2, 1);
+
+	  Real last_registered_node[] = {dd_points[master_count-1][2], 
+					 dd_points[master_count-1][3], 
+					 dd_points[master_count-1][4]};
+
+	  Real next_node[] = {dd_points0[i][2], 
+			      dd_points0[i][3], 
+			      dd_points0[i][4]};
+
+	  Real area_in_yplane2 = AreaTriangle(last_registered_node, cp, next_node, 1);
+
+	  if( (area_in_yplane1>this->min_area) || (area_in_yplane2>this->min_area) || 
+	      (fabs(n2[1]-cp[1])>1.0) || (fabs(n1[1]-cp[1])>1.0) ) {// || (dist > this->maxSeg0*10.0)){
+
+	    if(master_count-1 >= num_dd_pts0-1){
+	      DUMP("[coarse_dislocation_loop] exit 3",DBG_MESSAGE);
+	      return false;
+	    }
+	    dd_points[master_count][16] = dd_points[master_count-1][0]; // idx-nbr2
+	    dd_points[master_count][17] = dd_points[master_count-1][2]; // x-coord-nbr2
+	    dd_points[master_count][18] = dd_points[master_count-1][3]; // y-coord-nbr2
+	    dd_points[master_count][19] = dd_points[master_count-1][4]; // z-coord-nbr2
+	    dd_points[master_count][20] = -1.0*burg[0]; // bx-nbr2
+	    dd_points[master_count][21] = -1.0*burg[1]; // by-nbr2
+	    dd_points[master_count][22] = -1.0*burg[2]; // bz-nbr2
+	    dd_points[master_count][23] = norm[0]; // nx-nbr2
+	    dd_points[master_count][24] = norm[1]; // ny-nbr2
+	    dd_points[master_count][25] = norm[2]; // nz-nbr2	    
+	    dd_points[master_count][26]=-2.222;	      
+
+
+	    dd_points[master_count-1][5] = ci; // idx-nbr1
+	    dd_points[master_count-1][6] = cp[0]; // x-coord-nbr1
+	    dd_points[master_count-1][7] = cp[1]; // y-coord-nbr1
+	    dd_points[master_count-1][8] = cp[2]; // z-coord-nbr1
+	    dd_points[master_count-1][9] = 1.0*burg[0]; // bx-nbr1
+	    dd_points[master_count-1][10]= 1.0*burg[1]; // by-nbr1
+	    dd_points[master_count-1][11]= 1.0*burg[2]; // bz-nbr1
+	    dd_points[master_count-1][12]= norm[0]; // bx-nbr1
+	    dd_points[master_count-1][13]= norm[1]; // by-nbr1
+	    dd_points[master_count-1][14]= norm[2]; // bz-nbr1
+	    dd_points[master_count-1][15]=-2.222;
+	    
+	    if(!loop_start){
+	      dd_points[master_count][0] = ci;    // idx
+	      dd_points[master_count][1] = 2.0;   // #nbr
+	      dd_points[master_count][2] = cp[0]; // x-coord
+	      dd_points[master_count][3] = cp[1]; // y-coord
+	      dd_points[master_count][4] = cp[2]; // z-coord
+	      master_count += 1;
+	      count += 1;
+	    }
+	  }
+	  loop_start = false;
+	  indices.push_back(i);
+	  
+	  ci    = dd_points0[i][0];
+	  cp[0] = dd_points0[i][2];
+	  cp[1] = dd_points0[i][3];
+	  cp[2] = dd_points0[i][4];
+	  count_inside += 1;
+
+	  if(is_it_closed(cp,cp0,ci,ci0))
+	    break;
+	  if(count_inside >= num_dd_pts0){
+	    DUMP("[coarse_dislocation_loop] exit 4",DBG_MESSAGE);
+	    return false;
+	  }
+	}
+	if(master_count >= num_dd_pts0){
+	  DUMP("[coarse_dislocation_loop] exit 5",DBG_MESSAGE);
+	  return false;
+	}
+      }
+      if(master_count >= num_dd_pts0){
+	DUMP("[coarse_dislocation_loop] exit 6",DBG_MESSAGE);
+	return false;
+      }
+    }
+    if(master_count >= num_dd_pts0){
+      DUMP("[coarse_dislocation_loop] exit 7",DBG_MESSAGE);
+      return false;
+    }
+  }
+
+  *num_dd_pts = master_count;
+  return true;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::SetPadAtoms(){
+  UInt registered = 0;
+  int my_rank_in_MDprocs = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic);
+  this->pad_atoms.empty();
+  ReferenceManagerInterface &ref_manager = this->domC.getContainer().getRefManager();
+  Geometry* pad = GeometryManager::getManager().getGeometry(pad_geom);
+  IteratorAtoms it = this->domC.getContainer().getIterator();
+  for (RefAtom  at = it.getFirst(); !it.end(); at =  it.getNext()){
+    if(pad->contains(at.position(0),at.position(1),at.position(2))) {
+      this->pad_atoms.add(at);
+      registered += 1;
+    } 
+  }
+  Communicator::getCommunicator().reduce(&registered,1,
+  					 this->comm_group_atomic,"atoms: registered as PAD",OP_SUM);
+  ref_manager.addSubSet("pad atoms",this->pad_atoms);
+  if(my_rank_in_MDprocs == 0){
+    DUMP(registered << " atoms are registered as pad atoms",DBG_MESSAGE);
+  }
+
+}
+
+// /* -------------------------------------------------------------------------- */
+// template <typename DomainDD, typename DomainMD, UInt Dim>
+// void CADD_template<DomainDD,DomainMD,Dim>::SetP0Atoms(){
+//   UInt count = 0;    UInt changedP0 = 0;
+//   int my_rank_in_MDprocs = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic);
+
+//   FilterID id = truedisp[0];
+//   ComputeInterface * my_compute = dynamic_cast<ComputeInterface*>(FilterManager::getManager().getObject(id));
+//   if (!my_compute)
+//     LM_FATAL("invalid compute for true displacement " << truedisp[0]);
+//   my_compute->build();
+//   UInt n_atoms = my_compute->size();
+
+//   Real mdxlen = this->md_xrange0[1] - this->md_xrange0[0];
+//   Real mdylen = this->md_yrange0[1] - this->md_yrange0[0];
+//   Real mdzlen = this->md_zrange0[1] - this->md_zrange0[0];
+
+//   IteratorAtoms it = this->domC.getContainer().getIterator();
+//   for (RefAtom  at = it.getFirst(); !it.end(); at =  it.getNext()){
+//     if(count >=  n_atoms)
+//       LM_FATAL("invalid number of atoms ");
+
+//     Real t_disp[] = {my_compute->get(count), my_compute->get(count+1), my_compute->get(count+2)};
+//     Real disp[] = {at.displacement(0), at.displacement(1), at.displacement(2)};
+    
+//     if( (fabs(disp[0]-t_disp[0]) >= mdxlen/2.) || 
+// 	(fabs(disp[1]-t_disp[1]) >= mdylen/2.) || 
+// 	(fabs(disp[2]-t_disp[2]) >= mdzlen/2.) ){
+//       at.position0(0) = at.position0(0) - t_disp[0] + disp[0];
+//       //at.position0(1) = at.position0(1) - t_disp[1] + disp[1];
+//       at.position0(2) = at.position0(2) - t_disp[2] + disp[2];
+      
+//       at.displacement(0) = t_disp[0];
+//       //at.displacement(1) = t_disp[1];
+//       at.displacement(2) = t_disp[2];
+      
+//       changedP0 += 1;
+//     }
+//     count += 3;
+//   }
+//   Communicator::getCommunicator().reduce(&changedP0,1,
+//   					 this->comm_group_atomic,"atoms: crossing PBC",OP_SUM);
+//   if(my_rank_in_MDprocs == 0){
+//     if(changedP0 != 0)
+//       DUMP(changedP0 << " atoms cross periodic boundaries",DBG_MESSAGE);
+//   }
+//   this->domC.updatePAD();
+// }
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::find_indices_for_neighbors(UInt num_dd_pts, 
+								      Real **dd_points){
+  for (UInt i=0; i < num_dd_pts; ++i){
+    for (UInt j=0; j < 2; ++j){
+      Real next_idx = dd_points[i][5+j*11];
+      Real next_x = dd_points[i][6+j*11];
+      Real next_y = dd_points[i][7+j*11];
+      Real next_z = dd_points[i][8+j*11];
+      
+      for (UInt k=0; k < num_dd_pts; ++k){
+	Real node_idx = dd_points[k][0];	
+	Real nx = dd_points[k][2];
+	Real ny = dd_points[k][3];
+	Real nz = dd_points[k][4];
+	Real dist = sqrt((nx-next_x)*(nx-next_x) + (ny-next_y)*(ny-next_y) + (nz-next_z)*(nz-next_z));
+
+	if((dist<1e-3) && (fabs(node_idx-next_idx)<=1e-3) ){
+	  dd_points[i][15+j*11] = (Real) k;
+	  //break;
+	}
+      }
+    }
+  }
+}
+
+// /* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::applyDisplacement(RefAtom at,
+							     double dislo_disp[])
+{
+
+  Real disp_strain[]={0.0, 0.0, 0.0}; 
+  Real disp_tilt[]={0.0, 0.0, 0.0}; 
+  
+  shear_strain(at,disp_strain);
+  tilt_strain(at,disp_tilt);
+
+  at.position(0) = at.position0(0) + dislo_disp[0] - disp_strain[0] + disp_tilt[0];
+  at.position(1) = at.position0(1) + dislo_disp[1] + disp_strain[1] + disp_tilt[1];
+  at.position(2) = at.position0(2) + dislo_disp[2] + disp_strain[2] + disp_tilt[2];
+
+}
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::coordinate_for_2d_template(Real angle, 
+								      Real local_coord[],
+								      Real global_coord[],
+								      Real template_coord[])
+{
+  template_coord[0] = local_coord[0]*local_coord[0]/fabs(local_coord[0]+1e-8)*sin(angle*M_PI/180.0)+  
+                      local_coord[2]*local_coord[2]/fabs(local_coord[2]+1e-8)*cos(angle*M_PI/180.0);
+  template_coord[1] = local_coord[1]*local_coord[1]/fabs(local_coord[1]+1e-8);
+}
+
+/////////////////////////////// This part below should be removed later ////////////////////////////////////////////////
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::eval_q_coef(Real * X){
+
+  Real inside = X[0]*X[0] + 2.0*X[0]*X[1]*this->lambda*cos(this->phi) + X[1]*X[1]*this->lambda*this->lambda;
+  return sqrt(inside);
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::eval_t_coef(Real * X){
+  Real inside = X[0]*X[0] - 2.0*X[0]*X[1]*this->lambda*cos(this->phi) + X[1]*X[1]*this->lambda*this->lambda;
+  return sqrt(inside);
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::evalArctan(Real X, Real Y){  
+  if( (X>=0.0) && (Y>0.0) ){
+    return atan(Y/X);
+  }
+  else if( (X<0.0) && (Y>=0.0) ) {
+    return atan(-Y/-X) + M_PI;
+  }
+  else if( (X<0.0) && (Y<0.0) ){
+    return atan(-Y/-X) - M_PI;
+  }
+  else if( (X>=0.0) && (Y<0.0) ){
+    return atan(Y/X);
+  }
+  else{
+    LM_FATAL("unexpected case");    
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeBeDisplacementAniso(Real b_edge, Real * X){
+  
+  Real q = eval_q_coef(X);
+  Real t = eval_t_coef(X);
+  Real c12 = this->elastic_coefs[1];
+  Real c66 = this->elastic_coefs[12];
+
+  Real first = 0.0;
+  first += evalArctan( (X[0]+X[1]*this->lambda*cos(this->phi)), (X[1]*this->lambda*sin(this->phi)) );
+  first += evalArctan( (X[0]-X[1]*this->lambda*cos(this->phi)), (X[1]*this->lambda*sin(this->phi)) );
+  
+  // Real first = ( atan2( (X[1]+X[0]*this->lambda*cos(this->phi)), (X[0]*this->lambda*sin(this->phi)) )+ 
+  // 		 atan2( (X[1]-X[0]*this->lambda*cos(this->phi)), (X[0]*this->lambda*sin(this->phi)) ));
+  Real second= (this->c11bar*this->c11bar-c12*c12) / (2.0*this->c11bar*c66*sin(2.0*this->phi))*floor(log(q/t)*1e+5)/1e+5;
+
+  Real res = b_edge / (4.0*M_PI) * (first + second);
+  return res;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeNDisplacementAniso(Real b_edge, Real * X){
+  Real q = eval_q_coef(X);
+  Real t = eval_t_coef(X);
+  Real c12 = this->elastic_coefs[1];
+  
+  Real first = (this->c11bar-c12)*cos(this->phi)*floor(log(q*t)*1e+5)/1e+5;
+  Real second= (this->c11bar+c12)*sin(this->phi)*atan2( (X[1]*X[1]*this->lambda*this->lambda*sin(2.0*this->phi)), 
+							(X[0]*X[0]-this->lambda*this->lambda*X[1]*X[1]*cos(2.0*this->phi)) );
+  Real res = -this->lambda*b_edge/(4.0*M_PI*this->c11bar*sin(2.0*this->phi))*( first - second );
+  return res;
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeLDisplacementAniso(Real b_screw, Real * X){
+  Real c44 = this->elastic_coefs[9];
+  Real c45 = this->elastic_coefs[10];
+  Real c55 = this->elastic_coefs[11];
+  Real res = b_screw/2.0/M_PI*atan2( sqrt( c44*c55-c45*c45)*X[1], c44*X[0] - c45*X[1] );
+  return res;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeBeDisplacement(Real b_edge, Real * X){
+  Real x_2 = X[0]*X[0];
+  Real y_2 = X[1]*X[1];
+  Real nu = this->pois0;
+
+  Real epsilon = 1e-15;
+  Real res = b_edge/(2.0*M_PI)*(atan2(X[1],X[0]) +
+                                X[0]*X[1]/(2.0*(1-nu)*(x_2 + y_2+epsilon))
+                                );
+  
+
+  return res;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeNDisplacement(Real b_edge, Real * X){
+  Real x_2 = X[0]*X[0];
+  Real y_2 = X[1]*X[1];
+  Real epsilon = 1e-15;
+  Real nu = this->pois0;
+  // Real b_edge2 = b_edge*b_edge;
+  // Real res = -b_edge/(2.0*M_PI)*((1-2.0*nu)/(4.0*(1-nu))*(log((x_2 + y_2+epsilon)/b_edge2))
+  //                            + (x_2 - y_2)/
+  //                            (4.0*(1-nu)*(x_2 + y_2+epsilon))
+  //                            );
+  // return res;
+  return -b_edge/(2.0*M_PI)*((1-2.0*nu)/(4.0*(1-nu))*log(x_2 + y_2+epsilon)
+                             + (x_2 - y_2)/
+                             (4.0*(1-nu)*(x_2 + y_2+epsilon))
+                             );
+
+
+}
+
+/* -------------------------------------------------------------------------- */
+
+template <typename DomainDD, typename DomainMD, UInt Dim>
+inline Real CADD_template<DomainDD,DomainMD,Dim>::computeLDisplacement(Real b_screw, Real * X){
+  Real res = b_screw/(2.0*M_PI)*(atan2(X[1],X[0]));
+  return res;
+}
+
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/* -------------------------------------------------------------------------- */
+/* LMDESC CADDTEMPLATE
+   CADDTEMPLATE is a simple CADD-like coupler which can deal with straing egde
+   dislocations normal to the interface (i.e., 1;3400;0cno elastic problem)
+*/
+/* LMEXAMPLE
+   COUPLING_CODE 
+*/
+
+template <typename DomainDD, typename DomainMD,unsigned int Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
+  /* LMKEYWORD PAD_GEOM
+     Identifier of the pad geom
+  */
+  this->parseKeyword("PAD_GEOM",this->pad_geom);
+  /* LMKEYWORD DETECT_DXA
+     Boolean to notify input from DXA results
+  */
+  this->parseTag("DETECT_DXA",this->detect_dxa,false);
+  /* LMKEYWORD MULTIPLE_LOOPS
+     Boolean to notify multiple loops
+  */
+  this->parseTag("MULTIPLE_LOOPS",this->multiple_loops,false);
+  /* LMKEYWORD DETECT_PARTIAL
+     Boolean to notify input for partially detection dislocation
+  */
+  this->parseTag("DETECT_PARTIAL",this->detect_partial,false);
+  /* LMKEYWORD PRINT_DD_POINTS
+     Boolean to print internal data named dd_points and its offset lines
+  */
+  this->parseTag("PRINT_DD_POINTS",this->dd_points_out,false);
+  /* LMKEYWORD COARSEN_DD
+     Boolean to decide to coarse dislocation loop before apply Barnett fields
+  */
+  this->parseTag("COARSEN_DD",this->coarsen_dd,false);
+  /* LMKEYWORD MIN_AREA
+     Specifies the minimum area to be coarsed out 
+  */
+  this->parseKeyword("MIN_AREA", this->min_area, 0.0);
+  /* LMKEYWORD DIRECTORY_DD_POINTS
+     fies the directory dd points are written
+  */
+  this->parseKeyword("DIRECTORY_DD_POINTS",this->directory_dd_points,"/.");
+  /* LMKEYWORD DD_BOUNDARY
+     Boolean to set DD boundary
+  */
+  this->parseTag("DD_BOUNDARY",this->dd_boundary,false);
+  /* LMKEYWORD SLIP_PLANE
+     Specifies the normal vector to the slip plane
+  */
+  this->parseVectorKeyword("SLIP_PLANE", 3, this->normal_quant);
+  /* LMKEYWORD ANGLE_BETWEEN_B_AND_X
+     Specifies the angle between Burgers vector and X(11-2) axis
+  */
+  this->parseKeyword("ANGLE_BETWEEN_B_AND_X", this->angle_between_b_and_x);
+  /* LMKEYWORD MD_GEOM
+     Identifier of the MD geometry
+  */
+  this->parseKeyword("MD_GEOM", this->md_geom);
+  /* LMKEYWORD DD_GEOM
+     Identifier of the DD geometry
+  */
+  this->parseKeyword("DD_GEOM", this->dd_geom);
+  /* LMKEYWORD UPDATE_FREQUENCY
+     Specifies the frequency at which detection computations are performed
+  */
+  this->parseKeyword("UPDATE_FREQUENCY", this->detect_freq, 50);
+  /* LMKEYWORD DETECT_COMPUTE
+     Add computes to input to filter
+  */
+  this->parseKeyword("DETECT_COMPUTE",compute_list);
+  /* LMKEYWORD NUM_TEMPLATES
+     Specifies the number of templates provided.
+  */
+  this->parseKeyword("NUM_TEMPLATES", this->num_templates);
+  /* LMKEYWORD TEMPLATE_FILE
+     Specifies the template file.
+  */
+  this->parseKeyword("TEMPLATE_FILE", this->templatefilename_list);
+  /* LMKEYWORD RCUT
+     Specifies the radius of the region where core template applied
+  */
+  this->parseKeyword("RCUT", this->rmax);
+  /* LMKEYWORD RATIO_OF_PURE_CORE_TEMPLATE
+     Specifies the ratio of region where only pure core template is applied
+     with respect to ellipse defined by RMAX and RMIN
+     where
+  */
+  this->parseKeyword("RATIO_OF_PURE_CORE_TEMPLATE", this->factor);
+  /* LMKEYWORD SHEAR_STRESSES
+     Specifies the shear stersses with respect to Y plane.
+  */
+  this->parseVectorKeyword("SHEAR_STRESSES", 4, this->shear_stresses);
+  /* LMKEYWORD TILT_STRESSES
+     Specifies the shear stersses imposed by tilting.
+  */
+  this->parseVectorKeyword("TILT_STRESSES", 3, this->tilt_stresses);
+  /* LMKEYWORD SHEAR_MODULUS
+     Specifies the shear modulus in Burgers vector direction.
+     mega-Pascal unit
+  */
+  this->parseKeyword("SHEAR_MODULUS", this->mu0);
+  /* LMKEYWORD SHEAR_MODULUS
+     Specifies the shear modulus in Burgers vector direction.
+     mega-Pascal unit
+  */
+  this->parseKeyword("POISSON_RATIO", this->pois0);
+
+  /* LMKEYWORD DOMAIN_DD
+     Specifies the dd domain id
+  */
+  this->parseKeyword("DOMAIN_DD", this->domdd);
+
+  /* LM_KEYWORD DISTANCE_DDLINE_FROM_PAD
+     Specify the distance from pad (inner) boudaries to DD constrained nodes.
+  */
+  this->parseKeyword("DISTANCE_DDLINE_FROM_PAD", this->distance_ddline_from_pad);
+  /* LMKEYWORD PAD_THICKNESS
+     Specify the thickness of pad zone
+  */
+  this->parseKeyword("PAD_THICKNESS", this->pad_thickness);
+
+  //In case of (0, 0, 1):			
+  // point1                  point2
+  // *----------------------*
+  // |                      |       z
+  // |                      |      ^ 
+  // |                      |      |
+  // o-o-o-x        x-o-o-o-o      +--->x
+  /* LMKEYWORD CLOSE_IN_INFINITY
+     Specifies the direction in order to close 
+     dislocation loop
+  */                              
+  this->parseVectorKeyword("CLOSE_IN_INFINITY", 3, this->close_direction, VEC_DEFAULTS(0,0,0));
+  /* LMKEYWORD NUBER_INFINITY_CONNECTION
+     Specifies the direction in order to close 
+     dislocation loop
+  */                            
+  this->parseKeyword("NUBER_INFINITY_CONNECTION", this->num_close_loop_in_infinity, 0);
+  /* LMKEYWORD MD_BOX_LENGTHS
+     Specifies the (original) MD box size 
+     to specify correct tilt stress values
+  */
+  this->parseVectorKeyword("MD_BOX_LENGTHS", 3, this->md_box_lengths);
+  /* LMKEYWORD DETECT_SIMPLE_DIRECTION
+     Specifies the (original) MD box size 
+     to specify correct tilt stress values
+  */
+  this->parseVectorKeyword("DETECT_SIMPLE_DIRECTION", 3, this->detect_simple_direction, VEC_DEFAULTS(0,0,0));
+  // /* LMKEYWORD NB_SLIPS
+  //    Specifies the number of slip planes
+  // */
+  // this->parseKeyword("NB_SLIPS", this->nb_slips);
+  // /* LMKEYWORD LEN_INTER_SLIPS
+  //    Specifies length between two slip planes
+  // */
+  // this->parseKeyword("LEN_INTER_SLIPS", this->len_inter_slips);
+
+  /* LMKEYWORD ANISO
+     Boolean to set anisotropicity:     
+     [1] Elastic Strain Fields and Dislocation Mobility, Volume 31, J.Lothe Dislocations in anisotropic media
+     [2] Plane-strain discrete dislocation plasticity incorporating anisotropic elasticity IJSS 48(2), January 2011
+  */
+  this->parseTag("ANISO",this->aniso,false);
+  /* LMKEYWORD ANISO
+     Boolean to set anisotropicity:     
+     [1] Elastic Strain Fields and Dislocation Mobility, Volume 31, J.Lothe Dislocations in anisotropic media
+     [2] Plane-strain discrete dislocation plasticity incorporating anisotropic elasticity IJSS 48(2), January 2011
+  */
+  this->parseTag("VOLTERRA",this->volterra,false);
+
+  /* LMKEYWORD ELASTIC_COEFS
+     Specify the thirteen elastic coefficients
+     of the constitutive matrix of anisotropic media in the following order:
+     C11, C12, C13, C21, C22, C23, C31, C32, C33, C44, C45, C55, C66
+  */
+  this->parseVectorKeyword("ELASTIC_COEFS", 13, this->elastic_coefs, VEC_DEFAULTS(0.0, 0.0, 0.0, 
+										  0.0, 0.0, 0.0, 
+										  0.0, 0.0, 0.0, 
+										  0.0, 0.0, 0.0, 0.0));
+
+
+  this->addSubParsableObject(this->core_template);
+}
+
+/* -------------------------------------------------------------------------- */
+
+
+template <typename RefAtom, typename IteratorAtoms, bool use_template>
+void TwoDTemplate<RefAtom, IteratorAtoms, use_template>::declareParams() {
+}
+#ifdef LIBMULTISCALE_USE_LAMMPS
+template class TwoDTemplate<RefLammps<2>, ContainerArray<RefLammps<2> >::iterator, true >;
+template class TwoDTemplate<RefLammps<3>, ContainerArray<RefLammps<3> >::iterator, true >;
+#endif
+
+DECLARE_DD_ATOMIC_TEMPLATE(CADD_template);
+
+__END_LIBMULTISCALE__

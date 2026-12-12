@@ -1,0 +1,1 @@
+mpirun -np 1 ../../../clients/AMEL $1 1000

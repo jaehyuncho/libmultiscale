@@ -1,0 +1,4 @@
+md1D l md-0.plot md-0.plot dumpermd-0.plot dumpermd-0.plot
+#md1D-filter l dumpermd-filt-0.plot dumpermd-filt-0.plot dumpermd-filt-0.plot dumpermd-filt-0.plot
+meca1D-Left lp dumperfe-left-0.plot dumperfe-left-0.plot dumperfe-left-0.plot dumperfe-left-0.plot 
+meca1D-Right lp dumperfe-right-0.plot dumperfe-right-0.plot dumperfe-0.plot dumperfe-right-0.plot 

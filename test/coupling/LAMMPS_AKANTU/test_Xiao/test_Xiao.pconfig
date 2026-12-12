@@ -1,0 +1,15 @@
+################################################################
+#section la plus generale
+################################################################
+Section MultiScale AtomsUnits
+
+LET NP = $NPROC
+
+COM DISTRIBUTED 
+PROCESSORS fe1 1
+PROCESSORS fe2 1
+PROCESSORS md NP-2
+
+INCLUDE test.config CommonPart 
+endSection
+

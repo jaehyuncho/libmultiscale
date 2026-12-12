@@ -1,0 +1,11 @@
+Section MultiScale AtomsUnits
+
+LET NP = $NPROC
+
+COM DISTRIBUTED 
+PROCESSORS md $NPROC
+
+INCLUDE test_Langevin_thermostat.config MultiScale 
+endSection
+
+

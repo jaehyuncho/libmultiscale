@@ -1,0 +1,7 @@
+material elastic [
+	 name = argon-1D-chain-0K-LJ
+	 rho = 32.43821841229447297382  # density in g/mol/A
+	 E   = 9.787425749   # young's in kcal/mol/A^3
+	 nu  = 0    # poisson's ratio
+]
+

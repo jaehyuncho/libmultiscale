@@ -1,0 +1,9 @@
+Section MultiScale MetalUnits
+
+LET NP = $NPROC
+COM DISTRIBUTED 
+PROCESSORS md NP
+
+INCLUDE test_Dislo_angle.config MultiScale
+
+endSection

@@ -1,0 +1,31 @@
+
+numXdoms           = 1
+numYdoms           = 1
+numZdoms           = 1
+
+numXcells          = 4
+numYcells          = 4
+numZcells          = 4
+
+#maxstep           = 500
+#remeshRule        = 2
+minSeg             = 4.00000e+00
+maxSeg             = 400
+timestepIntegrator = "trapezoidtimestep"
+rTol               = 20.
+rc                 = 20.41241
+Ecore              = 5.502262e+10
+shearModulus       = 2.600000e+10
+pois               = 3.000e-01
+burgMag            = 2.85671e-10
+TempK              = 2.000000e+01
+MobScrew           = 1.000000e+01
+MobEdge            = 1.000000e+01
+MobClimb           = 1.000000e-04
+mobilityLaw        = "FCC_0"
+xBoundType         = 1
+yBoundType         = 1
+zBoundType         = 1
+fmEnabled          = 1
+
+loadType =   0

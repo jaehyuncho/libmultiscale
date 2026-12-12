@@ -1,0 +1,7 @@
+
+mass            * 26.98153860
+pair_style	lj/cut 6.03863042319
+pair_coeff      * * 2.4621 2.596037
+fix		2 all nve
+
+

@@ -1,0 +1,5 @@
+md1D l md-dis-0.plot md-vel-0.plot
+#md1D l dumper0_md_positions-0.plot dumper1_md_velocitys-0.plot dumper1_md_forces-0.plot dumpermdpower-0.plot
+#meca1D-Left lp dumper1_meca1D_L_positions-0.plot dumper0_meca1D_velocitys-0.plot dumper0_meca1D_forces-0.plot dumper7_meca1D_L_energydensity-0.plot 2 2
+meca1D-Left lp fel-dis-0.plot fel-vel-0.plot
+meca1D-Right lp fer-dis-0.plot fer-vel-0.plot
