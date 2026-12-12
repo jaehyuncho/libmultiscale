@@ -52,6 +52,7 @@
 /* -------------------------------------------------------------------------- */
 
 #include "lm_common.hh"
+#include <cmath>
 #include "domain_lammps.hh"
 #include "reference_manager_lammps.hh"
 #include "trace_atom.hh"
@@ -140,9 +141,9 @@ void ReferenceManagerLammps<Dim>::moveAtom(UInt i,UInt j){
   DUMP("I move atom " << refold << " to " 
       << refnew,DBG_INFO);
 
-  LM_ASSERT(!isnan(refnew.position0(0)) 
-	    && !isnan(refnew.position0(1)) 
-	    && !isnan(refnew.position0(2)),
+  LM_ASSERT(!std::isnan(refnew.position0(0)) 
+	    && !std::isnan(refnew.position0(1)) 
+	    && !std::isnan(refnew.position0(2)),
 	    "l'atome de reference " << refnew 
 	    << " fait de la merde : pb de deplacement des atomes");
   
@@ -202,9 +203,9 @@ void ReferenceManagerLammps<Dim>::acceptAtom(UInt i,UInt fromProc){
 
   DUMP("I accept atom " << newref << " from " << fromProc,DBG_ALL);
 
-  LM_ASSERT(!isnan(newref.position0(0)) 
-	    && !isnan(newref.position0(1)) 
-	    && !isnan(newref.position0(2)),
+  LM_ASSERT(!std::isnan(newref.position0(0)) 
+	    && !std::isnan(newref.position0(1)) 
+	    && !std::isnan(newref.position0(2)),
 	    "l'atome de reference " << newref 
 	    << "fait de la merde : pb dans la gestion des migrations "
 	    << "pour atome recu de " << fromProc);
@@ -223,9 +224,9 @@ void ReferenceManagerLammps<Dim>::acceptAtom(UInt i,UInt fromProc){
     }
   }
   
-  LM_ASSERT(!isnan(newref.position0(0)) 
-	    && !isnan(newref.position0(1)) 
-	    && !isnan(newref.position0(2)),
+  LM_ASSERT(!std::isnan(newref.position0(0)) 
+	    && !std::isnan(newref.position0(1)) 
+	    && !std::isnan(newref.position0(2)),
 	    "l'atome de reference " << newref 
 	    << "fait de la merde : pb dans la gestion des migrations "
 	    << "pour atome recu de " << fromProc);

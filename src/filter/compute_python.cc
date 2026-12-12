@@ -50,7 +50,7 @@ __BEGIN_LIBMULTISCALE__
 #include <Python.h>
 
 static PyObject * python_lm_exit(PyObject *self, PyObject *args) {
-  UInt code = PyInt_AsLong(args);
+  UInt code = PyLong_AsLong(args);
   DUMP("Terminating LibMultiScale simulation with error code " << code,DBG_MESSAGE);
 
   switch (code){
@@ -65,7 +65,7 @@ static PyObject * python_lm_exit(PyObject *self, PyObject *args) {
     MPI_Abort(MPI_COMM_WORLD, code); 
     lm_exit(code);
   }
-
+  Py_RETURN_NONE;
 }
 
 #define DECLARE_UNITS_ACCESSOR(__NAME__)				\
@@ -105,6 +105,12 @@ static PyMethodDef pyLMUnitsMethods[] = {
   {"lm_exit", python_lm_exit, METH_O, "Clean termination of a libmultiscale simulation"},
   {NULL, NULL, 0, NULL}        /* Sentinel */
 };
+
+static struct PyModuleDef pyLMUnitsModuleDef = {
+  PyModuleDef_HEAD_INIT, "LMUnitsModule",
+  "LibMultiScale unit conversion factors", -1, pyLMUnitsMethods,
+  NULL, NULL, NULL, NULL
+};
 /* -------------------------------------------------------------------------- */
 
 void appendLMConfEnvironment(PyObject * kwargs){
@@ -134,7 +140,7 @@ template <>
 void appendGeneralVariables<std::string>(PyObject * kwargs,
 					 const std::string & name,
 					 std::string & value){
-  PyObject * pyvalue   = PyString_FromString(value.c_str());
+  PyObject * pyvalue   = PyUnicode_FromString(value.c_str());
   PyDict_SetItemString(kwargs,name.c_str(),pyvalue);
 }
 
@@ -143,7 +149,7 @@ template <>
 void appendGeneralVariables<const std::string>(PyObject * kwargs,
 					       const std::string & name,
 					       const std::string & value){
-  PyObject * pyvalue   = PyString_FromString(value.c_str());
+  PyObject * pyvalue   = PyUnicode_FromString(value.c_str());
   PyDict_SetItemString(kwargs,name.c_str(),pyvalue);
 }
 
@@ -171,7 +177,7 @@ void appendGeneralVariables<Real>(PyObject * kwargs,
 template <>
 void appendGeneralVariables<UInt>(PyObject * kwargs,
 				  const std::string & name, UInt & value){
-  PyObject * pyvalue   = PyInt_FromLong(value);
+  PyObject * pyvalue   = PyLong_FromLong(value);
   PyDict_SetItemString(kwargs,name.c_str(),pyvalue);
 }
 
@@ -230,7 +236,7 @@ void appendGeneralArray(PyObject * kwargs,
   
   pyThisNameComputed = PyDict_New();
   for (UInt i = 0; i < cont.name_computed.size(); ++i) {
-    PyObject * index   = PyInt_FromLong(i);
+    PyObject * index   = PyLong_FromLong(i);
     PyDict_SetItemString(pyThisNameComputed,
 			 cont.name_computed[i].c_str(),index);
   }
@@ -258,8 +264,8 @@ void freeArgumentsDict(PyObject * kwargs){
 
   for (UInt i = 0; i < objects_to_destroy.size(); ++i) {
     if (PyDict_Check(objects_to_destroy[i])){
-      if (PyString_Check(objects_to_destroy[i])){
-	char * tmp = PyString_AsString(objects_to_destroy[i]);
+      if (PyUnicode_Check(objects_to_destroy[i])){
+	const char * tmp = PyUnicode_AsUTF8(objects_to_destroy[i]);
 	DUMP("wants to free " << tmp,DBG_MESSAGE);
       }
     }
@@ -295,7 +301,11 @@ void ComputePython<_Input>::init(){
   PyRun_SimpleString("import sys");
   PyRun_SimpleString("sys.path.append(\"./\")");
   //  code_unit_system.print();
-  pUnitsModule = Py_InitModule("LMUnitsModule",pyLMUnitsMethods);
+  // Python 3: create the module and register it so that scripts can
+  // 'import LMUnitsModule' (Py_InitModule did this implicitly in Python 2)
+  pUnitsModule = PyModule_Create(&pyLMUnitsModuleDef);
+  if (!pUnitsModule) { PyErr_Print(); LM_FATAL("cannot create LMUnitsModule"); }
+  PyDict_SetItemString(PyImport_GetModuleDict(), "LMUnitsModule", pUnitsModule);
   }
 
   pModule = PyImport_ImportModule(filename.c_str());
@@ -336,7 +346,11 @@ void ComputePython<Cont>::build(Cont & cont){
   CommGroup group = this->getCommGroup();
 
   PyObject * pArgs = PyTuple_New(0);
-  import_array();
+  // import_array() contains a 'return NULL' in Python 3: not usable in a void
+  if (PyArray_API == NULL && _import_array() < 0) {
+    PyErr_Print();
+    LM_FATAL("numpy.core.multiarray failed to import");
+  }
 
   Communicator & comm = Communicator::getCommunicator();
   UInt my_rank = comm.groupRank(lm_my_proc_id, group);
@@ -460,10 +474,10 @@ void ComputePython<Cont>::setNameComputed(PyObject* pArgs){
 
     for (UInt i = 0; i < n_names; ++i) {
       PyObject * entry = PyTuple_GetItem(pValue, i);
-      if (!PyString_Check(entry)) LM_FATAL("entry " << i
+      if (!PyUnicode_Check(entry)) LM_FATAL("entry " << i
 					   << " of returned tuple is not a string");
 
-      char * name = PyString_AsString(entry);
+      const char * name = PyUnicode_AsUTF8(entry);
       DUMP("adding name_computed " << name,DBG_INFO);
       this->name_computed.push_back(std::string(name));
     }

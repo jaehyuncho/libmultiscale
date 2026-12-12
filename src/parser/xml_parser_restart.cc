@@ -50,6 +50,7 @@
  */
 
 #include "lm_common.hh"
+#include <cmath>
 #include <sstream>
 #include "xml_parser_restart.hh"
 #include "trace_atom.hh"
@@ -194,7 +195,7 @@ UInt XMLRestartParser<Dim>::readTriplet(Triplet<Dim> & C,std::stringstream & sst
   }
 
   for (UInt i = 0; i < Dim; ++i) 
-    if (isnan(triplet(i)) || isinf(triplet(i)))
+    if (std::isnan(triplet(i)) || std::isinf(triplet(i)))
       triplet(i) = 1;
 
   C = triplet;

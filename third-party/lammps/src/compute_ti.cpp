@@ -118,7 +118,7 @@ void ComputeTI::init()
   for (int m = 0; m < nterms; m++) {
     ivar1[m] = input->variable->find(var1[m]);
     ivar2[m] = input->variable->find(var2[m]);
-    if (ivar1[m] < 0 || ivar2 < 0)
+    if (ivar1[m] < 0 || ivar2[m] < 0)
       error->all("Variable name for compute ti does not exist");
     if (!input->variable->equalstyle(ivar1[m]) ||
 	!input->variable->equalstyle(ivar2[m]))

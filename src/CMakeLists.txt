@@ -110,6 +110,25 @@ endforeach()
 #set(LIBMULTISCALE_INLINE_SRCS ${LIBMULTISCALE_INLINE_SRCS} PARENT_SCOPE)
 #
 include_directories(${LIBMULTISCALE_INCLUDE_DIRS} ${LIBMULTISCALE_EXTERNAL_INCLUDE_DIR})
+
+# numpy headers for compute_python, taken from the interpreter that matches
+# the linked libpython (<prefix>/include/pythonX.Y -> <prefix>/bin/pythonX.Y)
+package_is_activated(PythonLibs _lm_python_activated)
+if(_lm_python_activated AND NOT LIBMULTISCALE_NUMPY_INCLUDE_DIR)
+  get_filename_component(_py_ver  "${PYTHON_INCLUDE_DIR}" NAME)
+  get_filename_component(_py_pref "${PYTHON_INCLUDE_DIR}/../.." ABSOLUTE)
+  find_program(LIBMULTISCALE_PYTHON_EXECUTABLE NAMES ${_py_ver} python3
+    HINTS ${_py_pref}/bin NO_DEFAULT_PATH)
+  execute_process(COMMAND ${LIBMULTISCALE_PYTHON_EXECUTABLE} -c "import numpy; print(numpy.get_include())"
+    OUTPUT_VARIABLE _numpy_inc OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE _numpy_res)
+  if(NOT _numpy_res EQUAL 0)
+    message(FATAL_ERROR "numpy not found for ${LIBMULTISCALE_PYTHON_EXECUTABLE}; install it or set LIBMULTISCALE_NUMPY_INCLUDE_DIR")
+  endif()
+  set(LIBMULTISCALE_NUMPY_INCLUDE_DIR ${_numpy_inc} CACHE PATH "numpy C headers")
+endif()
+if(LIBMULTISCALE_NUMPY_INCLUDE_DIR)
+  include_directories(${LIBMULTISCALE_NUMPY_INCLUDE_DIR})
+endif()
 package_get_all_definitions(LIBMULTISCALE_DEFINITIONS)
 foreach(_dep ${LIBMULTISCALE_DEFINITIONS})
   add_definitions(-D${_dep})

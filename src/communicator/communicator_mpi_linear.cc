@@ -53,18 +53,15 @@ __BEGIN_LIBMULTISCALE__
 
   // creation des types specifiques au transport de mes objets
 
-  int blocks[3];
+  int blocks[2];
   MPI_Aint disp[3];
-  MPI_Datatype types[3];
+  MPI_Datatype types[2];
 
   blocks[0] = 2;
   types[0] = MPI_UNSIGNED;
 
   blocks[1] = 11;
   types[1] = MPI_DOUBLE;
-
-  blocks[2] = 1;
-  types[2] = MPI_UB;
 
   mpi_geom MpiGeom;
 
@@ -82,7 +79,12 @@ __BEGIN_LIBMULTISCALE__
   //<< disp[i] << " et base = " << base);
   //}
 
-  MPI_Type_struct(3,blocks,disp,types,&geom_type);
+  // MPI_UB was removed in MPI-3: build the struct and resize its extent to
+  // sizeof(mpi_geom) (disp[2] = address of the next element)
+  MPI_Datatype tmp_type;
+  MPI_Type_create_struct(2,blocks,disp,types,&tmp_type);
+  MPI_Type_create_resized(tmp_type,0,disp[2],&geom_type);
+  MPI_Type_free(&tmp_type);
   MPI_Type_commit(&geom_type);
 
 

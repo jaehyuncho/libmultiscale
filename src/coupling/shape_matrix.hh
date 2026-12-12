@@ -122,7 +122,6 @@ class ShapeMatrix{
   /* Accessors                                                                */
   /* ------------------------------------------------------------------------ */
 
-  inline UInt * indirectionAtomTable();
   inline void extractShapeMatrix(math::Matrix * A);
 
   /* ------------------------------------------------------------------------ */
@@ -739,11 +738,6 @@ void ShapeMatrix<Dim>::correctFormeFaible(Real & v,Array & rhs,
     v -= mat(i,j)*rhs(indN[j])/lamb[at];
   }
   
-}
-/* -------------------------------------------------------------------------- */
-template <UInt Dim>
-UInt * ShapeMatrix<Dim>::indirectionAtomTable(){
-  return indA_contigu;
 }
 /* -------------------------------------------------------------------------- */
 template <UInt Dim>
