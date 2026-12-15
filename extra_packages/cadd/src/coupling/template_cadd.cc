@@ -150,8 +150,12 @@ void CADD_template<DomainDD,DomainMD,Dim>::init(){
 
     this->maxSeg0 = this->domA.getMaxSeg();
     this->minSeg0 = this->domA.getMaxSeg();
-    this->burgMag0 = this->domA.getBurgersMagnitude();
+    // ParaDiS stores burgMag in metres; the coupling works in Angstrom
+    // (DD node coordinates, MD positions), so convert here. Without this,
+    // pad displacements are 1e-10 too small and the pad loses the loop's slip.
+    this->burgMag0 = this->domA.getBurgersMagnitude()*1e+10;
     burgMag = this->burgMag0;
+    maxSeg = this->maxSeg0;
     
     if(this->is_in_atomic != this->is_in_dd){
       int my_rank_in_DDprocs = 
@@ -1007,6 +1011,17 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       	STOPTIMER("coarsening");	
       	ComputeOffsetParallelCurve(num_dd_pts,dd_points);
       	//CorrectIntersetingPoints(num_dd_pts,dd_points);
+
+	if(this->dd_points_out){
+	  // closed dd point list as sent to MD (one row per point, data_length columns)
+	  std::stringstream fname;
+	  fname << this->directory_dd_points << "/dd_points_step" << current_step << ".txt";
+	  std::ofstream f(fname.str().c_str());
+	  for (UInt i = 0; i < num_dd_pts; ++i){
+	    for (UInt k = 0; k < data_length; ++k) f << dd_points[i][k] << "\t";
+	    f << std::endl;
+	  }
+	}
 
 	if(this->is_in_atomic != this->is_in_dd){	
 	  UInt mdNBprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_atomic);
