@@ -27,4 +27,16 @@ Configure and build (LAMMPS + ParaDiS + CADD coupling):
 CMAKE_POLICY_VERSION_MINIMUM=3.5 is required with CMake >= 4 because the
 project still declares cmake_minimum_required(VERSION 2.8).
 
+Python: the build uses CMake's FindPythonLibs, which may pick the system Python
+(e.g. 3.6 on clusters) instead of the one in PATH. Python >= 3.8 with numpy is
+required. To select one explicitly (example: a conda env):
+
+ > PYV=$(python -c "import sys; print('%d.%d' % sys.version_info[:2])")
+ > cmake .. ... -DPYTHON_INCLUDE_DIR=$CONDA_PREFIX/include/python$PYV \
+       -DPYTHON_LIBRARY=$CONDA_PREFIX/lib/libpython$PYV.so \
+       -DLIBMULTISCALE_PYTHON_EXECUTABLE=$CONDA_PREFIX/bin/python
+
+Do not mix compilers: if a conda env provides gcc, also take MPI and the
+libraries from it, and unset CPATH / CPLUS_INCLUDE_PATH set by modules.
+
 Executables: clients/AMEL (main driver), clients/AMELCG, clients/LMPOST.
