@@ -721,11 +721,17 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	bool bad = false;
 	for (RefDDNode n = it.getFirst(); !it.end(); n = it.getNext()){
 	  for (UInt k = 0; k < 3; ++k) if (!std::isfinite(n.position(k))) bad = true;
-	  for (UInt a = 0; a < n.getNbrOfNeighs(); ++a)
-	    for (UInt k = 0; k < 3; ++k) if (!std::isfinite(n.getNeighborNodeCoord(a,k))) bad = true;
+	  for (UInt a = 0; a < n.getNbrOfNeighs(); ++a) {
+	    Real l2 = 0.;
+	    for (UInt k = 0; k < 3; ++k) {
+	      if (!std::isfinite(n.getNeighborNodeCoord(a,k))) bad = true;
+	      Real d = n.getNeighborNodeCoord(a,k) - n.position(k); l2 += d*d;
+	    }
+	    if (l2 < 1.0e-12) bad = true;   // zero-length segment: ParaDiS aborts in GetUnitVector
+	  }
 	}
 	if (!bad) return;
-	DUMP("CADD_CHECK non-finite DD node " << where << "; node list:", DBG_MESSAGE);
+	DUMP("CADD_CHECK non-finite DD node or zero-length segment " << where << "; node list:", DBG_MESSAGE);
 	for (RefDDNode n = it.getFirst(); !it.end(); n = it.getNext()){
 	  std::stringstream line;
 	  line << "  node " << n.getIndex() << (n.isSlave() ? " slave" : " free ")
@@ -735,13 +741,21 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 		 << "," << n.getNeighborNodeCoord(a,2) << ")";
 	  DUMP(line.str(), DBG_MESSAGE);
 	}
-	LM_FATAL("non-finite DD node coordinates " << where);
+	LM_FATAL("non-finite DD node coordinates or zero-length segment " << where);
       };
 
       checkDDNodes("before the coupling moved anything (i.e. after the ParaDiS step)");
       //Real avgSeg0 = (this->minSeg0+this->maxSeg0)/2.;
       int injectPad = 1;
       STARTTIMER("moveSlavedDDNodes");
+      // A slaved node is snapped onto its nearest MD core point independently of the
+      // other nodes. Where two parts of the line come close (Frank-Read pinch-off, loop
+      // reaching a pinning point) two nodes can then land on the same point, giving a
+      // zero-length segment. Skip a move that would bring the node closer than
+      // min_node_dist to one of its neighbours or to a node already moved in this pass.
+      const Real min_node_dist = 1.0; // Angstrom
+      std::vector<Real> moved_to;      // x,y,z of the nodes moved in this pass
+      UInt skipped_moves = 0;
       IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
       for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
 	
@@ -777,9 +791,28 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    applyGlideConstraint(nd,Disp);
 	    if (trace)
 	      DUMP("CADD_TRACE   disp after glide (" << Disp[0] << "," << Disp[1] << "," << Disp[2] << ")", DBG_MESSAGE);
-	    nd.position(0) += Disp[0];
-	    nd.position(1) += Disp[1];
-	    nd.position(2) += Disp[2];
+	    Real newP[3] = {dd_node[0]+Disp[0], dd_node[1]+Disp[1], dd_node[2]+Disp[2]};
+	    Real closest = 1e+30;
+	    for (UInt a = 0; a < nd.getNbrOfNeighs(); ++a) {
+	      Real d2 = 0.;
+	      for (UInt k = 0; k < 3; ++k) { Real d = nd.getNeighborNodeCoord(a,k) - newP[k]; d2 += d*d; }
+	      closest = std::min(closest, sqrt(d2));
+	    }
+	    for (UInt m = 0; m < moved_to.size(); m += 3) {
+	      Real d2 = 0.;
+	      for (UInt k = 0; k < 3; ++k) { Real d = moved_to[m+k] - newP[k]; d2 += d*d; }
+	      closest = std::min(closest, sqrt(d2));
+	    }
+	    if (closest < min_node_dist) {
+	      ++skipped_moves;
+	      DUMP("slaved DD node " << nd.getIndex() << " not moved: target (" << newP[0] << "," << newP[1]
+		   << "," << newP[2] << ") is " << closest << " A from another node", DBG_MESSAGE);
+	    } else {
+	      nd.position(0) += Disp[0];
+	      nd.position(1) += Disp[1];
+	      nd.position(2) += Disp[2];
+	      for (UInt k = 0; k < 3; ++k) moved_to.push_back(newP[k]);
+	    }
 	    
 	  } else{
 	    nd.releaseSlave();
@@ -797,6 +830,8 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	}
       }
       STOPTIMER("moveSlavedDDNodes");
+      if (skipped_moves)
+	DUMP(skipped_moves << " slaved DD node move(s) skipped to avoid coincident nodes", DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
