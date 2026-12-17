@@ -822,7 +822,10 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	  
 	  if((nd.position(0) < this->md_xrange[1]) && (this->md_xrange[0] < nd.position(0)) &&
 	     (nd.position(1) < this->md_yrange[1]) && (this->md_yrange[0] < nd.position(1)) && 	     
-	     (nd.position(2) < this->md_zrange[1]) && (this->md_zrange[0] < nd.position(2))){
+	     (nd.position(2) < this->md_zrange[1]) && (this->md_zrange[0] < nd.position(2)) &&
+	     (nd.getConstraint() != 7) ){
+	    // pinned nodes (constraint 7, e.g. Frank-Read source ends) keep their pin, as in init();
+	    // setSlave() would overwrite the constraint and let them drift with the MD core
 	    nd.setSlave();
 	    DUMP("Node "<< nd.getIndex() <<" is newly registred as pad node", DBG_MESSAGE);
 	  }
