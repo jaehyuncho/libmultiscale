@@ -216,42 +216,17 @@ public:
     return *p;
   }
 
+  // Component i (0,1,2 = x,y,z) of the glide-plane normal of this node's arm n.
+  // (The normal of a segment is stored on both of its nodes; read it from this node.
+  //  Earlier versions read nx[i]/ny[i]/nz[i] of the neighbour node, i.e. mixed the
+  //  component index with an arm index: wrong, and out of bounds for 1-arm neighbours.)
   double & getNormal(unsigned int n, unsigned int i){
-    
-    UInt my_domain = paradis_ptr->myDomain;
-    Node_t current = *paradis_ptr->nodeKeys[this->index_node];
-    
-    Tag_t *tag = current.nbrTag;
-    UInt tag_domain = tag[n].domainID;
-    int idx_for_neighbor = tag[n].index;
-    
-    if(my_domain == tag_domain){
-      switch (i){
-      case 0 :
-    	return paradis_ptr->nodeKeys[idx_for_neighbor]->nx[i];
-    	break;
-      case 1 :
-    	return paradis_ptr->nodeKeys[idx_for_neighbor]->ny[i];
-    	break;
-      case 2 :
-    	return paradis_ptr->nodeKeys[idx_for_neighbor]->nz[i];
-    	break;
-      }
-    }else{
-      switch (i){
-      case 0 :
-    	return paradis_ptr->remoteDomainKeys[tag_domain]->nodeKeys[idx_for_neighbor]->nx[i];
-    	break;
-      case 1 :
-    	return paradis_ptr->remoteDomainKeys[tag_domain]->nodeKeys[idx_for_neighbor]->ny[i];
-    	break;
-      case 2 :
-    	return paradis_ptr->remoteDomainKeys[tag_domain]->nodeKeys[idx_for_neighbor]->nz[i];
-    	break;
-      }      
+    Node_t * node = paradis_ptr->nodeKeys[this->index_node];
+    switch (i){
+    case 0 : return node->nx[n];
+    case 1 : return node->ny[n];
+    default: return node->nz[n];
     }
-    double * p = NULL;
-    return *p;
   }
 
  

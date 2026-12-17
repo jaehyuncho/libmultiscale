@@ -379,6 +379,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyGlideConstraint(RefDDNode node, 
     glidePlane[2] = node.getNormal(i,2);
 
     gpNormal = sqrt(glidePlane[0]*glidePlane[0] + glidePlane[1]*glidePlane[1] + glidePlane[2]*glidePlane[2]);
+    if (gpNormal < 1.0e-12) {
+      // an arm without a glide plane cannot constrain the move (would give 0/0)
+      DUMP("arm " << i << " of DD node " << node.getIndex() << " has no glide-plane normal; ignored", DBG_WARNING);
+      continue;
+    }
 
     switch(numConstraints) {
         case 0:
