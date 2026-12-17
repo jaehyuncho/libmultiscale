@@ -733,6 +733,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	LM_FATAL("non-finite DD node coordinates " << where);
       };
 
+      checkDDNodes("before the coupling moved anything (i.e. after the ParaDiS step)");
       //Real avgSeg0 = (this->minSeg0+this->maxSeg0)/2.;
       int injectPad = 1;
       STARTTIMER("moveSlavedDDNodes");
