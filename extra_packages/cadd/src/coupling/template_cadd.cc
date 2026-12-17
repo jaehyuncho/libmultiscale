@@ -41,6 +41,7 @@
 #include <vector>
 #include <utility> 
 #include <iomanip>
+#include <sstream>
 
 #include "mpi.h"
 #include <stdio.h>
@@ -693,6 +694,45 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	DUMP("No atoms received!",DBG_MESSAGE);
       STOPTIMER("receiveMDcores");
 
+      // diagnostics: LM_CADD_TRACE=1 prints the received cores and every slaved-node move
+      const bool trace = (getenv("LM_CADD_TRACE") != NULL);
+      if (trace && total_md_atoms > 0){
+	Real lo[3] = {MDXs[0],MDYs[0],MDZs[0]}, hi[3] = {MDXs[0],MDYs[0],MDZs[0]};
+	UInt nonfinite = 0;
+	for (UInt j = 0; j < total_md_atoms; ++j){
+	  Real c[3] = {MDXs[j],MDYs[j],MDZs[j]};
+	  for (UInt k = 0; k < 3; ++k){
+	    if (!std::isfinite(c[k])) { ++nonfinite; continue; }
+	    lo[k] = std::min(lo[k],c[k]); hi[k] = std::max(hi[k],c[k]);
+	  }
+	}
+	DUMP("CADD_TRACE received " << total_md_atoms << " MD core points, non-finite coords " << nonfinite
+	     << ", bbox x[" << lo[0] << "," << hi[0] << "] y[" << lo[1] << "," << hi[1]
+	     << "] z[" << lo[2] << "," << hi[2] << "]", DBG_MESSAGE);
+      }
+      // stop with a full node listing as soon as a DD node or one of its neighbours is not finite
+      auto checkDDNodes = [&](const char * where){
+	IteratorDDNodes it = this->domA.getContainerNodes().getIterator();
+	bool bad = false;
+	for (RefDDNode n = it.getFirst(); !it.end(); n = it.getNext()){
+	  for (UInt k = 0; k < 3; ++k) if (!std::isfinite(n.position(k))) bad = true;
+	  for (UInt a = 0; a < n.getNbrOfNeighs(); ++a)
+	    for (UInt k = 0; k < 3; ++k) if (!std::isfinite(n.getNeighborNodeCoord(a,k))) bad = true;
+	}
+	if (!bad) return;
+	DUMP("CADD_CHECK non-finite DD node " << where << "; node list:", DBG_MESSAGE);
+	for (RefDDNode n = it.getFirst(); !it.end(); n = it.getNext()){
+	  std::stringstream line;
+	  line << "  node " << n.getIndex() << (n.isSlave() ? " slave" : " free ")
+	       << " x=(" << n.position(0) << "," << n.position(1) << "," << n.position(2) << ") arms:";
+	  for (UInt a = 0; a < n.getNbrOfNeighs(); ++a)
+	    line << " (" << n.getNeighborNodeCoord(a,0) << "," << n.getNeighborNodeCoord(a,1)
+		 << "," << n.getNeighborNodeCoord(a,2) << ")";
+	  DUMP(line.str(), DBG_MESSAGE);
+	}
+	LM_FATAL("non-finite DD node coordinates " << where);
+      };
+
       //Real avgSeg0 = (this->minSeg0+this->maxSeg0)/2.;
       int injectPad = 1;
       STARTTIMER("moveSlavedDDNodes");
@@ -724,7 +764,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    
 	    // displacementPadNode(dd_node, MD1, MD2, Disp);
 	    	    
+	    if (trace)
+	      DUMP("CADD_TRACE slave node " << nd.getIndex() << " at (" << dd_node[0] << "," << dd_node[1] << ","
+		   << dd_node[2] << ") nearest core dist " << saved_dist << " disp before glide ("
+		   << Disp[0] << "," << Disp[1] << "," << Disp[2] << ")", DBG_MESSAGE);
 	    applyGlideConstraint(nd,Disp);
+	    if (trace)
+	      DUMP("CADD_TRACE   disp after glide (" << Disp[0] << "," << Disp[1] << "," << Disp[2] << ")", DBG_MESSAGE);
 	    nd.position(0) += Disp[0];
 	    nd.position(1) += Disp[1];
 	    nd.position(2) += Disp[2];
@@ -746,9 +792,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       }
       STOPTIMER("moveSlavedDDNodes");
       
+      checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
       remeshPadNodes(injectPad);
       STOPTIMER("DDremesh_in_CADD3d");
+      checkDDNodes("after pad remesh (padInjection/padIntersection/localPadRemesh)");
       
     } // if(current_step % ....)
   } // if(is_in_dd) {
