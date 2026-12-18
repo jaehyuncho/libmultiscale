@@ -1441,17 +1441,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 		    //selected = true;
 		    Real B[] = {dd_points[index][6+11*j],dd_points[index][7+11*j],dd_points[index][8+11*j]};
 		    Real norm[] = {dd_points[index][12+11*j], dd_points[index][13+11*j], dd_points[index][14+11*j]};
-		    UInt slip_case = 3;
-		    if( fabs(norm[0])-1.0 == 0.0)
-		      slip_case = 0;
-		    else if( fabs(norm[1])-1.0 == 0.0)
-		      slip_case = 1;
-		    else if( fabs(norm[2])-1.0 == 0.0)
-		      slip_case = 2;
-		    else {
-		      DUMP("[warning] cannot define slip case",DBG_MESSAGE);
-		      slip_case = 1;
-		    }
+		    UInt slip_case = slipCase(norm[0], norm[1], norm[2], "Barnett pad displacement");
 
 		    ComputeAnalyticDisplacements(disp_for_segment,B,A,burg,pos0_pbc);
 		    
@@ -1570,6 +1560,29 @@ bool CADD_template<DomainDD,DomainMD,Dim>::PointInSquare(Real pts1[], Real pts2[
 
 /* -------------------------------------------------------------------------- */
 template <typename DomainDD, typename DomainMD, UInt Dim>
+UInt CADD_template<DomainDD,DomainMD,Dim>::slipCase(Real nx, Real ny, Real nz, const char * where)
+{
+  // Which axis the glide-plane normal of a segment is along: 0 (x), 1 (y), 2 (z).
+  // This used to require |n_k| == 1 exactly, which a normal recomputed by ParaDiS after a
+  // collision (b x l, normalised) or a zero normal (screw segment) fails -> LM_FATAL
+  // (test2 at 18550 / 33850). Tolerate rounding; otherwise warn and use y, the slip
+  // plane of all present CADD3D setups (as the pad-displacement code already did).
+  const Real tol = 1.0e-3;
+  if (fabs(fabs(nx)-1.0) < tol) return 0;
+  if (fabs(fabs(ny)-1.0) < tol) return 1;
+  if (fabs(fabs(nz)-1.0) < tol) return 2;
+  static UInt nwarn = 0;
+  if (nwarn < 50) {
+    ++nwarn;
+    DUMP("[warning] " << where << ": glide-plane normal (" << nx << ", " << ny << ", " << nz
+	 << ") is not along x, y or z; using the y plane" << (nwarn == 50 ? " (further warnings suppressed)" : ""),
+	 DBG_MESSAGE);
+  }
+  return 1;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
 bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *tdisp,
 									Real current_node[], 
 									Real next_node[], 
@@ -1580,16 +1593,9 @@ bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *td
   Real burgers_x = burger[0];  Real burgers_y = burger[1];  Real burgers_z = burger[2];
   Real nx = normal[0];         Real ny = normal[1];         Real nz = normal[2];
   
-  UInt slip_case = 3;
-  if( fabs(nx)-1.0 == 0.0)
-    slip_case = 0;
-  else if( fabs(ny)-1.0 == 0.0)
-    slip_case = 1;
-  else if( fabs(nz)-1.0 == 0.0) {
+  UInt slip_case = slipCase(nx, ny, nz, "ComputeTemplateDisplacements");
+  if (slip_case == 2)
     LM_FATAL("not developed yet");
-    //slip_case = 2;
-  } else
-    LM_FATAL("cannot define slip case");
 
   Real ax = current_node[0];   Real ay = current_node[1];   Real az = current_node[2];
   Real bx = next_node[0];      Real by = next_node[1];      Real bz = next_node[2];
@@ -1778,17 +1784,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::ComputeOffsetParallelCurve(UInt num_d
       
       Real angle_between_neighbor = 0.0;
       
-      if( fabs(next_nx)-1.0 == 0.0){
+      slip_case = slipCase(next_nx, next_ny, next_nz, "ComputeOffsetParallelCurve");
+      if (slip_case == 0)
 	angle_between_neighbor = atan2(next_y-node_y, next_z-node_z);
-	slip_case = 0;
-      }else if( fabs(next_ny)-1.0 == 0.0){
+      else if (slip_case == 1)
 	angle_between_neighbor = atan2(next_z-node_z, next_x-node_x);
-	slip_case = 1;
-      }else if( fabs(next_nz)-1.0 == 0.0){
+      else
 	angle_between_neighbor = atan2(next_x-node_x, next_y-node_y);
-	slip_case = 2;
-      } else
-	LM_FATAL("cannot define slip case");
 	  
       angles[j] = angle_between_neighbor;
     }

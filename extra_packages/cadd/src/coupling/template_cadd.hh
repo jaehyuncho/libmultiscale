@@ -582,6 +582,7 @@ public:
 
 protected:
   void applyGlideConstraint(RefDDNode nd, Real disp[3]);
+  UInt slipCase(Real nx, Real ny, Real nz, const char * where);
   void snapAcrossLine(RefDDNode & nd, const Real x[3], const std::vector<double> & MX,
                       const std::vector<double> & MY, const std::vector<double> & MZ, Real disp[3]);
   void displacementPadNode(Real p[3], Real m1[3], Real m2[3], Real disp[3]);
