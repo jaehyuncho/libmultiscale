@@ -582,6 +582,8 @@ public:
 
 protected:
   void applyGlideConstraint(RefDDNode nd, Real disp[3]);
+  void snapAcrossLine(RefDDNode & nd, const Real x[3], const std::vector<double> & MX,
+                      const std::vector<double> & MY, const std::vector<double> & MZ, Real disp[3]);
   void displacementPadNode(Real p[3], Real m1[3], Real m2[3], Real disp[3]);
   void remeshPadNodes(int injectPad);  
   //! main coupling methods
@@ -720,6 +722,14 @@ protected:
   Real specific_template_angle;
 
   Real min_area;
+
+  // slaved-node snapping (applyDetection). snap_strip_halfwidth > 0: move a slaved node
+  // across its line to the middle of the flagged atoms in a strip perpendicular to it,
+  // instead of onto the nearest flagged atom. See SNAP_STRIP_WIDTH.
+  Real snap_strip_halfwidth;
+  Real snap_strip_reach;
+  Real snap_strip_gap;
+  Real detect_boundary_margin;
 
   int  detect_simple_direction[3];
   bool detect_simple_bool;

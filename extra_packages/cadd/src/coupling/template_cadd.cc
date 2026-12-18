@@ -365,6 +365,54 @@ void CADD_template<DomainDD,DomainMD,Dim>::displacementPadNode(Real p[3], Real m
 
 /* -------------------------------------------------------------------------- */
 template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::snapAcrossLine(RefDDNode & nd, const Real x[3],
+							   const std::vector<double> & MX,
+							   const std::vector<double> & MY,
+							   const std::vector<double> & MZ,
+							   Real disp[3])
+{
+  // line direction t from the two neighbours, glide-plane normal g from arm 0,
+  // in-plane direction across the line n = t x g. On any degenerate geometry keep disp
+  // (the nearest-atom move computed by the caller).
+  Real t[3], g[3], n[3];
+  for (UInt k = 0; k < 3; ++k) {
+    t[k] = nd.getNeighborNodeCoord(1,k) - nd.getNeighborNodeCoord(0,k);
+    g[k] = nd.getNormal(0,k);
+  }
+  Real lt = sqrt(t[0]*t[0]+t[1]*t[1]+t[2]*t[2]), lg = sqrt(g[0]*g[0]+g[1]*g[1]+g[2]*g[2]);
+  if (lt < 1e-8 || lg < 1e-8) return;
+  for (UInt k = 0; k < 3; ++k) { t[k] /= lt; g[k] /= lg; }
+  n[0] = t[1]*g[2]-t[2]*g[1]; n[1] = t[2]*g[0]-t[0]*g[2]; n[2] = t[0]*g[1]-t[1]*g[0];
+  Real ln = sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+  if (ln < 1e-8) return;
+  for (UInt k = 0; k < 3; ++k) n[k] /= ln;
+
+  const Real plane_tol = 2.0; // Angstrom: atoms of another slip plane are ignored
+  std::vector<Real> b;
+  for (UInt j = 0; j < MX.size(); ++j) {
+    Real r[3] = {MX[j]-x[0], MY[j]-x[1], MZ[j]-x[2]};
+    if (fabs(r[0]*g[0]+r[1]*g[1]+r[2]*g[2]) > plane_tol) continue;
+    if (fabs(r[0]*t[0]+r[1]*t[1]+r[2]*t[2]) > this->snap_strip_halfwidth) continue;
+    Real bj = r[0]*n[0]+r[1]*n[1]+r[2]*n[2];
+    if (fabs(bj) > this->snap_strip_reach) continue;
+    b.push_back(bj);
+  }
+  if (b.empty()) return;
+  std::sort(b.begin(), b.end());
+  // the run of atoms (no gap > snap_strip_gap) that contains the atom closest to the line
+  UInt jc = 0;
+  for (UInt j = 1; j < b.size(); ++j) if (fabs(b[j]) < fabs(b[jc])) jc = j;
+  UInt lo = jc, hi = jc;
+  while (lo > 0 && b[lo]-b[lo-1] <= this->snap_strip_gap) --lo;
+  while (hi+1 < b.size() && b[hi+1]-b[hi] <= this->snap_strip_gap) ++hi;
+  Real mean = 0.;
+  for (UInt j = lo; j <= hi; ++j) mean += b[j];
+  mean /= Real(hi-lo+1);
+  for (UInt k = 0; k < 3; ++k) disp[k] = mean*n[k];
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
 void CADD_template<DomainDD,DomainMD,Dim>::applyGlideConstraint(RefDDNode node, Real disp[3])
 {
   int numConstraints = 0;
@@ -695,6 +743,22 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	dislo_coords = NULL;
       }
       
+      if (this->detect_boundary_margin > 0. && total_md_atoms > 0) {
+	const Real mg = this->detect_boundary_margin;
+	UInt kept = 0;
+	for (UInt j = 0; j < total_md_atoms; ++j) {
+	  if (MDXs[j] < this->md_xrange0[0]+mg || MDXs[j] > this->md_xrange0[1]-mg ||
+	      MDYs[j] < this->md_yrange0[0]+mg || MDYs[j] > this->md_yrange0[1]-mg ||
+	      MDZs[j] < this->md_zrange0[0]+mg || MDZs[j] > this->md_zrange0[1]-mg) continue;
+	  MDXs[kept] = MDXs[j]; MDYs[kept] = MDYs[j]; MDZs[kept] = MDZs[j]; ++kept;
+	}
+	if (kept == 0) {
+	  DUMP("all " << total_md_atoms << " MD core points are within DETECT_BOUNDARY_MARGIN of the MD box; none dropped", DBG_MESSAGE);
+	} else {
+	  MDXs.resize(kept); MDYs.resize(kept); MDZs.resize(kept);
+	  total_md_atoms = kept;
+	}
+      }
       if( total_md_atoms == 0)
 	DUMP("No atoms received!",DBG_MESSAGE);
       STOPTIMER("receiveMDcores");
@@ -783,6 +847,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    }
 	    
 	    // displacementPadNode(dd_node, MD1, MD2, Disp);
+
+	    if (this->snap_strip_halfwidth > 0. && nd.getNbrOfNeighs() == 2 && total_md_atoms > 0)
+	      snapAcrossLine(nd, dd_node, MDXs, MDYs, MDZs, Disp);
 	    	    
 	    if (trace)
 	      DUMP("CADD_TRACE slave node " << nd.getIndex() << " at (" << dd_node[0] << "," << dd_node[1] << ","
@@ -3011,6 +3078,31 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      to specify correct tilt stress values
   */
   this->parseVectorKeyword("DETECT_SIMPLE_DIRECTION", 3, this->detect_simple_direction, VEC_DEFAULTS(0,0,0));
+  /* LMKEYWORD SNAP_STRIP_WIDTH
+     Half-width (along the DD line) of the strip used to snap a slaved DD node.
+     0 (default): the node jumps to the nearest flagged MD atom.
+     > 0: the node moves across its line, in its glide plane, to the mean position of the
+     flagged atoms in a strip perpendicular to the line (only the connected run of atoms
+     containing the one nearest to the node). For a dissociated core this is the middle
+     between the partials, and it follows a leading partial that has entered the pad.
+     Nodes with other than two arms keep the nearest-atom rule.
+  */
+  this->parseKeyword("SNAP_STRIP_WIDTH", this->snap_strip_halfwidth, 0.0);
+  /* LMKEYWORD SNAP_STRIP_REACH
+     How far (across the line, either side) the snapping strip reaches. Default 30.
+  */
+  this->parseKeyword("SNAP_STRIP_REACH", this->snap_strip_reach, 30.0);
+  /* LMKEYWORD SNAP_STRIP_GAP
+     A gap larger than this (across the line) between flagged atoms in the strip
+     separates two runs of atoms; only the run containing the nearest atom is used. Default 4.
+  */
+  this->parseKeyword("SNAP_STRIP_GAP", this->snap_strip_gap, 4.0);
+  /* LMKEYWORD DETECT_BOUNDARY_MARGIN
+     Flagged MD atoms closer than this to a face of the MD box are ignored when slaved DD
+     nodes are snapped (the outer atom layers and the MD/pad interface are flagged by the
+     centro filter whether or not a dislocation is there). Default 0 (keep all).
+  */
+  this->parseKeyword("DETECT_BOUNDARY_MARGIN", this->detect_boundary_margin, 0.0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
