@@ -726,7 +726,7 @@ protected:
 
   // slaved-node snapping (applyDetection). snap_strip_halfwidth > 0: move a slaved node
   // across its line to the middle of the flagged atoms in a strip perpendicular to it,
-  // instead of onto the nearest flagged atom. See SNAP_STRIP_WIDTH.
+  // instead of onto the nearest flagged atom (default 2; 0 = old rule). See SNAP_STRIP_WIDTH.
   Real snap_strip_halfwidth;
   Real snap_strip_reach;
   Real snap_strip_gap;

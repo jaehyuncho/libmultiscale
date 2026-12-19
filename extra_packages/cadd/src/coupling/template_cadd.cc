@@ -3085,14 +3085,14 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
   this->parseVectorKeyword("DETECT_SIMPLE_DIRECTION", 3, this->detect_simple_direction, VEC_DEFAULTS(0,0,0));
   /* LMKEYWORD SNAP_STRIP_WIDTH
      Half-width (along the DD line) of the strip used to snap a slaved DD node.
-     0 (default): the node jumps to the nearest flagged MD atom.
+     Default 2. 0: the old rule, the node jumps to the nearest flagged MD atom.
      > 0: the node moves across its line, in its glide plane, to the mean position of the
      flagged atoms in a strip perpendicular to the line (only the connected run of atoms
      containing the one nearest to the node). For a dissociated core this is the middle
      between the partials, and it follows a leading partial that has entered the pad.
      Nodes with other than two arms keep the nearest-atom rule.
   */
-  this->parseKeyword("SNAP_STRIP_WIDTH", this->snap_strip_halfwidth, 0.0);
+  this->parseKeyword("SNAP_STRIP_WIDTH", this->snap_strip_halfwidth, 2.0);
   /* LMKEYWORD SNAP_STRIP_REACH
      How far (across the line, either side) the snapping strip reaches. Default 30.
   */
@@ -3105,9 +3105,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
   /* LMKEYWORD DETECT_BOUNDARY_MARGIN
      Flagged MD atoms closer than this to a face of the MD box are ignored when slaved DD
      nodes are snapped (the outer atom layers and the MD/pad interface are flagged by the
-     centro filter whether or not a dislocation is there). Default 0 (keep all).
+     centro filter whether or not a dislocation is there). Default 6; 0 keeps all.
   */
-  this->parseKeyword("DETECT_BOUNDARY_MARGIN", this->detect_boundary_margin, 0.0);
+  this->parseKeyword("DETECT_BOUNDARY_MARGIN", this->detect_boundary_margin, 6.0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
