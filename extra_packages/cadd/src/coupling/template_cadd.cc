@@ -1706,9 +1706,12 @@ bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *td
     // 			  disp_template0[1]*disp_template0[1] + 
     // 			  disp_template0[2]*disp_template0[2] );
 
-    if( (disp_template0[0] >= mdxlen) ||
-	(disp_template0[1] >= mdylen) ||
-	(disp_template0[2] >= mdzlen) ) {
+    if( !std::isfinite(disp_template0[0]) ||
+	!std::isfinite(disp_template0[1]) ||
+	!std::isfinite(disp_template0[2]) ||
+	(fabs(disp_template0[0]) >= mdxlen) ||
+	(fabs(disp_template0[1]) >= mdylen) ||
+	(fabs(disp_template0[2]) >= mdzlen) ) {
       DUMP("[WARNING] Too large displacements from the core templates: ("<<
 	   disp_template0[0]<<", "<<
 	   disp_template0[1]<<", "<<
