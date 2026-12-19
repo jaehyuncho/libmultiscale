@@ -303,6 +303,24 @@ void TwoDTemplate<RefAtom, IteratorAtoms, use_template>::init(const std::string 
     infile.ignore(buflen, '\n');
   }
   infile.close();
+
+  // Flag sliver elements. Shape quality q = 4 sqrt(3) area / (sum of squared edges)
+  // is 1 for an equilateral triangle; the Barnett/Ercolessi/Mendelev templates have
+  // 7-19 elements with q < 1e-5 (collinear atoms on the hull) and none between 1e-3 and 1e-2.
+  this->elem_ok.assign(this->num_elems, true);
+  UInt nbad = 0;
+  for (UInt i = 0; i < this->num_elems; ++i) {
+    Real *a = this->coords[this->connectivity[i][0]];
+    Real *b = this->coords[this->connectivity[i][1]];
+    Real *c = this->coords[this->connectivity[i][2]];
+    Real area = 0.5*fabs((b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]));
+    Real e2 = (b[0]-a[0])*(b[0]-a[0]) + (b[1]-a[1])*(b[1]-a[1])
+            + (c[0]-b[0])*(c[0]-b[0]) + (c[1]-b[1])*(c[1]-b[1])
+            + (a[0]-c[0])*(a[0]-c[0]) + (a[1]-c[1])*(a[1]-c[1]);
+    if (!(e2 > 0.) || 4.0*sqrt(3.0)*area/e2 < 1e-3) { this->elem_ok[i] = false; ++nbad; }
+  }
+  DUMP("template " << filename << ": " << this->num_elems << " elements, "
+       << nbad << " sliver elements ignored", DBG_INFO_STARTUP);
 }
 
 /* -------------------------------------------------------------------------- */

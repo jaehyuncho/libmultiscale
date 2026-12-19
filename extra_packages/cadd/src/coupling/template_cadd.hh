@@ -31,6 +31,7 @@
 
 #ifndef __LIBMULTISCALE_TEMPLATE_CADD_HH__
 #define __LIBMULTISCALE_TEMPLATE_CADD_HH__
+#include <vector>
 #include <string>
 #include "lib_md.hh"
 #include "lib_dd.hh"
@@ -158,6 +159,9 @@ private:
   Real *shape_cont;
   Real **x_l_transition; //conversion between xy coordinates and element coordinates l1, l2, l3
   Real *x_l_transition_cont;
+  //! false for sliver elements (three nearly collinear atoms on the template edge):
+  //! their x_l_transition is ~1e11 and would give ~1e13 A displacements
+  std::vector<bool> elem_ok;
   Real poisson, burgers, theta;
   dislo_orientation inversion;
   Real factor[2];//depends entirely on inversion
@@ -219,6 +223,7 @@ inline UInt TwoDTemplate<RefAtom, IteratorAtoms, use_template>::findElement(cons
   at_coords[0] = pos_core[0];
   at_coords[1] = pos_core[1];
   for (UInt i = 0; i < this->num_elems; ++i) {
+    if (!this->elem_ok.empty() && !this->elem_ok[i]) continue;
     if (is_in_triangle(this->coords[this->connectivity[i][0]],
                        this->coords[this->connectivity[i][1]],
                        this->coords[this->connectivity[i][2]],
