@@ -1370,6 +1370,17 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       UInt count_far_field  = 0;
       UInt count_true_disp  = 0;
       UInt skipped_pad_segments = 0;   // (atom, DD segment) pairs without an offset-curve index
+      UInt diag_left = 3;              // segment contributions > max_pad_disp printed per call and rank
+      auto diagHuge = [&](const char * what, const Real d[3], const Real P[3], const Real A[3], const Real B[3],
+			  const Real b[3], const Real n[3]) {
+	if (!diag_left) return;
+	if (std::isfinite(d[0]) && std::isfinite(d[1]) && std::isfinite(d[2]) &&
+	    fabs(d[0]) <= this->max_pad_disp && fabs(d[1]) <= this->max_pad_disp && fabs(d[2]) <= this->max_pad_disp) return;
+	--diag_left;
+	DUMP("PAD_HUGE " << what << " disp (" << d[0] << "," << d[1] << "," << d[2] << ") atom (" << P[0] << "," << P[1] << "," << P[2]
+	     << ") segment A (" << A[0] << "," << A[1] << "," << A[2] << ") B (" << B[0] << "," << B[1] << "," << B[2]
+	     << ") b (" << b[0] << "," << b[1] << "," << b[2] << ") n (" << n[0] << "," << n[1] << "," << n[2] << ")", DBG_MESSAGE);
+      };
 
       STARTTIMER("applyDisplacement");
       
@@ -1566,6 +1577,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 		    UInt slip_case = slipCase(norm[0], norm[1], norm[2], "Barnett pad displacement");
 
 		    ComputeAnalyticDisplacements(disp_for_segment,B,A,burg,pos0_pbc);
+		    diagHuge("analytic", disp_for_segment, pos0_pbc, A, B, burg, norm);
 		    
 		    UInt idx_number = (UInt) idx_number_real;
 		    Real pts3[] = {dd_points[idx_number][27], dd_points[idx_number][28], dd_points[idx_number][29]};
@@ -1575,6 +1587,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 			  if(distance <= this->rmax){
 			    bool success (false);
 			    success = ComputeTemplateDisplacements(temp_disp,A,B,burg,norm,pos0_pbc);
+			    if (success) diagHuge("template", temp_disp, pos0_pbc, A, B, burg, norm);
 			    if(!success){
 			      barnett_disp[0] += disp_for_segment[0];
 			      barnett_disp[1] += disp_for_segment[1];
