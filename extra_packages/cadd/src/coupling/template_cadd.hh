@@ -736,6 +736,7 @@ protected:
   Real snap_strip_reach;
   Real snap_strip_gap;
   Real detect_boundary_margin;
+  Real detect_line_reach;   // DETECT_LINE_REACH (10-column detection rows)
 
   int  detect_simple_direction[3];
   bool detect_simple_bool;

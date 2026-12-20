@@ -678,50 +678,43 @@ template <typename DomainDD, typename DomainMD, UInt Dim>
 void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 {
 
+  // Detection rows go from MD rank 0 to every DD rank. A row is x y z (stride 3: core
+  // points, e.g. centro atoms) or x y z bx by bz nx ny nz piece_id (stride 10: full-
+  // dislocation centrelines from DXA, see DETECT_LINE_REACH): consecutive rows with the
+  // same piece_id are joined into segments.
   UInt num_dislo = 0;
-  Real **dislo_coords;
-  
-  std::vector<std::vector<double> > dislocations;
-  
+  UInt stride = 3;
+  std::vector<Real> rows;   // num_dislo*stride
+
   if(this->is_in_atomic){
     if (current_step % this->detect_freq == 0){
       UInt my_rank_in_MD = Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic);
+      std::vector<std::vector<double> > dislocations;
 
       STARTTIMER("detect_cores_by_compute");
       this->detect_cores_by_compute(&num_dislo, &dislocations);
-
       STOPTIMER("detect_cores_by_compute");
-      
+
       if(my_rank_in_MD == 0){
-	dislo_coords = (Real **) calloc(num_dislo, sizeof(Real *));
-	dislo_coords[0] = (Real *) calloc(num_dislo*3, sizeof(Real));
-	for(UInt i = 0; i < num_dislo; ++i) {
-	  dislo_coords[i] = dislo_coords[0] + i*3;
-	  dislo_coords[i][0] = dislocations[i][0];
-	  dislo_coords[i][1] = dislocations[i][1];
-	  dislo_coords[i][2] = dislocations[i][2];
-	}
-	
+	stride = num_dislo ? dislocations[0].size() : 3;
+	rows.resize(num_dislo*stride);
+	for(UInt i = 0; i < num_dislo; ++i)
+	  for(UInt k = 0; k < stride; ++k) rows[i*stride+k] = dislocations[i][k];
+
 	if(this->is_in_atomic != this->is_in_dd){
-	  
 	  UInt nbDDprocs = Communicator::getCommunicator().getNBprocsOnGroup(this->comm_group_dd);
 	  for (UInt i = 0; i < nbDDprocs; ++i) {
 	    int real_rank = Communicator::getCommunicator().realRank(i,this->comm_group_dd);
 	    int rank_in_group = Communicator::getCommunicator().groupRank(real_rank,this->comm_group_dd);
-	    Communicator::getCommunicator().send(&num_dislo,1,rank_in_group,this->comm_group_dd,
-						 "number of dislocation cores");
-	    Communicator::getCommunicator().send(&(dislo_coords[0][0]),num_dislo*3,rank_in_group,
-						 this->comm_group_dd,"coordinates of dislocation cores");
+	    UInt hdr[2] = {num_dislo, stride};
+	    Communicator::getCommunicator().send(hdr,2,rank_in_group,this->comm_group_dd,
+						 "number of dislocation cores and row length");
+	    if (num_dislo)
+	      Communicator::getCommunicator().send(&rows[0],num_dislo*stride,rank_in_group,
+						   this->comm_group_dd,"coordinates of dislocation cores");
 	  }
-	  free(dislo_coords[0]);
-	  free(dislo_coords);
-	  dislo_coords = NULL;
 	}
-      } else {
-	dislo_coords = NULL;
       }
-    } else {
-      dislo_coords = NULL;
     }
   }
 
@@ -735,47 +728,55 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 
       UInt total_md_atoms = 0;
       if(this->is_in_atomic != this->is_in_dd){
-	Communicator::getCommunicator().receive(&num_dislo,1,0,this->comm_group_atomic,"number of dislocation cores");	
-      
-	dislo_coords = (Real **) calloc(num_dislo, sizeof(Real *));
-	dislo_coords[0] = (Real *) calloc(num_dislo*3, sizeof(Real));
-	
-	for(UInt j = 0; j < num_dislo; ++j)
-	  dislo_coords[j] = dislo_coords[0] + j*3;
-	
-	Communicator::getCommunicator().receive(&(dislo_coords[0][0]),
-						num_dislo*3,0,this->comm_group_atomic,
-						"coordinates of dislocation cores");
+	UInt hdr[2] = {0, 3};
+	Communicator::getCommunicator().receive(hdr,2,0,this->comm_group_atomic,"number of dislocation cores and row length");
+	num_dislo = hdr[0]; stride = hdr[1];
+	rows.resize(num_dislo*stride);
+	if (num_dislo)
+	  Communicator::getCommunicator().receive(&rows[0],num_dislo*stride,0,this->comm_group_atomic,
+						  "coordinates of dislocation cores");
       }
-      
+      const bool line_mode = (stride == 10);
+
+      std::vector<bool> row_kept(num_dislo, true);
       for (UInt j = 0; j < num_dislo; ++j) {
-	MDXs.push_back(dislo_coords[j][0]);
-	MDYs.push_back(dislo_coords[j][1]);
-	MDZs.push_back(dislo_coords[j][2]);
+	MDXs.push_back(rows[j*stride]);
+	MDYs.push_back(rows[j*stride+1]);
+	MDZs.push_back(rows[j*stride+2]);
 	total_md_atoms += 1;
-      }
-      
-      if(dislo_coords != NULL){
-	free(dislo_coords[0]);
-	free(dislo_coords);
-	dislo_coords = NULL;
       }
       
       if (this->detect_boundary_margin > 0. && total_md_atoms > 0) {
 	const Real mg = this->detect_boundary_margin;
 	UInt kept = 0;
+	std::vector<bool> keep(total_md_atoms, false);
 	for (UInt j = 0; j < total_md_atoms; ++j) {
 	  if (MDXs[j] < this->md_xrange0[0]+mg || MDXs[j] > this->md_xrange0[1]-mg ||
 	      MDYs[j] < this->md_yrange0[0]+mg || MDYs[j] > this->md_yrange0[1]-mg ||
 	      MDZs[j] < this->md_zrange0[0]+mg || MDZs[j] > this->md_zrange0[1]-mg) continue;
-	  MDXs[kept] = MDXs[j]; MDYs[kept] = MDYs[j]; MDZs[kept] = MDZs[j]; ++kept;
+	  keep[j] = true; ++kept;
 	}
 	if (kept == 0) {
 	  DUMP("all " << total_md_atoms << " MD core points are within DETECT_BOUNDARY_MARGIN of the MD box; none dropped", DBG_MESSAGE);
+	} else if (line_mode) {
+	  row_kept = keep;   // segments are built from kept rows only
 	} else {
+	  UInt k2 = 0;
+	  for (UInt j = 0; j < total_md_atoms; ++j) if (keep[j]) {
+	    MDXs[k2] = MDXs[j]; MDYs[k2] = MDYs[j]; MDZs[k2] = MDZs[j]; ++k2;
+	  }
 	  MDXs.resize(kept); MDYs.resize(kept); MDZs.resize(kept);
 	  total_md_atoms = kept;
 	}
+      }
+
+      // stride 10: segments between consecutive kept rows of the same piece
+      std::vector<UInt> segs;   // index of the first row of each segment
+      if (line_mode) {
+	for (UInt j = 0; j+1 < num_dislo; ++j)
+	  if (row_kept[j] && row_kept[j+1] && rows[j*stride+9] == rows[(j+1)*stride+9]) segs.push_back(j);
+	if (segs.empty() && num_dislo)
+	  DUMP("DXA_LINES: " << num_dislo << " rows but no segment", DBG_MESSAGE);
       }
       if( total_md_atoms == 0)
 	DUMP("No atoms received!",DBG_MESSAGE);
@@ -838,6 +839,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       const Real min_node_dist = 1.0; // Angstrom
       std::vector<Real> moved_to;      // x,y,z of the nodes moved in this pass
       UInt skipped_moves = 0;
+      UInt line_snapped = 0, line_none = 0, line_offplane = 0, line_b_mismatch = 0;
       IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
       for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
 	
@@ -852,6 +854,48 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    Real  Disp[3] = {0.0, 0.0, 0.0};
 	    
 	    Real saved_dist = 1e+8;
+	    if (line_mode) {
+	      // closest point on a DXA centreline segment whose Burgers vector is parallel
+	      // (either sign) to this node's; no move if none is within detect_line_reach
+	      Real bd[3] = {nd.burgersVectorX(0), nd.burgersVectorY(0), nd.burgersVectorZ(0)};
+	      Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
+	      Real best_n[3] = {0.,0.,0.};
+	      bool found = false;
+	      for (UInt pass = 0; pass < 2 && !found; ++pass) {   // pass 1: ignore b if nothing matched
+		for (UInt q = 0; q < segs.size(); ++q) {
+		  const Real *A = &rows[segs[q]*stride], *B = &rows[(segs[q]+1)*stride];
+		  if (pass == 0 && lbd > 0.) {
+		    Real lb = sqrt(A[3]*A[3]+A[4]*A[4]+A[5]*A[5]);
+		    if (lb > 0. && fabs(A[3]*bd[0]+A[4]*bd[1]+A[5]*bd[2]) < 0.9*lb*lbd) continue;
+		  }
+		  Real ab[3] = {B[0]-A[0], B[1]-A[1], B[2]-A[2]};
+		  Real l2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+		  Real t = l2 > 1e-12 ? ((dd_node[0]-A[0])*ab[0]+(dd_node[1]-A[1])*ab[1]+(dd_node[2]-A[2])*ab[2])/l2 : 0.;
+		  t = std::min(1.0, std::max(0.0, t));
+		  Real c[3] = {A[0]+t*ab[0]-dd_node[0], A[1]+t*ab[1]-dd_node[1], A[2]+t*ab[2]-dd_node[2]};
+		  Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
+		  if (d < saved_dist) {
+		    saved_dist = d; found = true;
+		    for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; }
+		  }
+		}
+		if (found && pass == 1) ++line_b_mismatch;
+	      }
+	      if (!found || saved_dist > this->detect_line_reach) {
+		for (UInt k = 0; k < 3; ++k) Disp[k] = 0.;
+		++line_none;
+	      } else {
+		// does the line lie in this node's glide plane? (cross-slip is not followed yet:
+		// applyGlideConstraint keeps the node in its plane)
+		Real g[3] = {nd.getNormal(0,0), nd.getNormal(0,1), nd.getNormal(0,2)};
+		Real lg = sqrt(g[0]*g[0]+g[1]*g[1]+g[2]*g[2]);
+		Real ln = sqrt(best_n[0]*best_n[0]+best_n[1]*best_n[1]+best_n[2]*best_n[2]);
+		if (lg > 0. && ln > 0. && fabs(g[0]*best_n[0]+g[1]*best_n[1]+g[2]*best_n[2]) < 0.95*lg*ln)
+		  ++line_offplane;
+		++line_snapped;
+	      }
+	    }
+	    else
 	    for (UInt j = 0; j < total_md_atoms; ++j) {
 	      Real tmp_dist  = sqrt( (MDXs[j] - dd_node[0])*(MDXs[j] - dd_node[0]) + 
 				     (MDYs[j] - dd_node[1])*(MDYs[j] - dd_node[1]) + 
@@ -866,7 +910,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    
 	    // displacementPadNode(dd_node, MD1, MD2, Disp);
 
-	    if (this->snap_strip_halfwidth > 0. && nd.getNbrOfNeighs() == 2 && total_md_atoms > 0)
+	    if (!line_mode && this->snap_strip_halfwidth > 0. && nd.getNbrOfNeighs() == 2 && total_md_atoms > 0)
 	      snapAcrossLine(nd, dd_node, MDXs, MDYs, MDZs, Disp);
 	    	    
 	    if (trace)
@@ -920,6 +964,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       STOPTIMER("moveSlavedDDNodes");
       if (skipped_moves)
 	DUMP(skipped_moves << " slaved DD node move(s) skipped to avoid coincident nodes", DBG_MESSAGE);
+      if (line_mode)
+	DUMP("DXA_LINES: " << num_dislo << " rows, " << segs.size() << " segments; slaved nodes snapped "
+	     << line_snapped << ", no line within " << this->detect_line_reach << " A: " << line_none
+	     << ", snapped to a line of another Burgers vector: " << line_b_mismatch
+	     << ", line not in the node's glide plane: " << line_offplane, DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
@@ -948,6 +997,18 @@ void CADD_template<DomainDD,DomainMD,Dim>::detect_cores_by_compute(UInt *num_dis
   std::vector<double> dislo_X;
   std::vector<double> dislo_Y;
   std::vector<double> dislo_Z;
+  if (n_nodes_xyz > 0 && my_compute->getDim() == 10) {
+    // DXA centrelines: x y z bx by bz nx ny nz piece_id
+    for (count = 0; count+10 <= n_nodes_xyz; count += 10) {
+      std::vector<double> row(10);
+      for (UInt k = 0; k < 10; ++k) row[k] = my_compute->get(count+k);
+      dislocations->push_back(row);
+      num_dislo0 += 1;
+    }
+    *num_dislo = num_dislo0;
+    my_compute->empty();
+    return;
+  }
   for (count=0; count<n_nodes_xyz; ){
     Real ddx = my_compute->get(count);
     Real ddy = my_compute->get(count+1);
@@ -3126,6 +3187,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      centro filter whether or not a dislocation is there). Default 6; 0 keeps all.
   */
   this->parseKeyword("DETECT_BOUNDARY_MARGIN", this->detect_boundary_margin, 6.0);
+  /* LMKEYWORD DETECT_LINE_REACH
+     Used when DETECT_COMPUTE returns 10 columns per row (x y z bx by bz nx ny nz piece_id:
+     full-dislocation centrelines, e.g. from DXA): a slaved DD node moves to the closest
+     point of a centreline segment with a parallel Burgers vector, but only if that point
+     is closer than this. Default 30.
+  */
+  this->parseKeyword("DETECT_LINE_REACH", this->detect_line_reach, 30.0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
