@@ -746,7 +746,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	total_md_atoms += 1;
       }
       
-      if (this->detect_boundary_margin > 0. && total_md_atoms > 0) {
+      // the margin is for point clouds (the centro filter flags the box faces); DXA
+      // centrelines are already cut to the MD region by the compute
+      if (!line_mode && this->detect_boundary_margin > 0. && total_md_atoms > 0) {
 	const Real mg = this->detect_boundary_margin;
 	UInt kept = 0;
 	std::vector<bool> keep(total_md_atoms, false);
@@ -871,7 +873,14 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 		  Real ab[3] = {B[0]-A[0], B[1]-A[1], B[2]-A[2]};
 		  Real l2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
 		  Real t = l2 > 1e-12 ? ((dd_node[0]-A[0])*ab[0]+(dd_node[1]-A[1])*ab[1]+(dd_node[2]-A[2])*ab[2])/l2 : 0.;
-		  t = std::min(1.0, std::max(0.0, t));
+		  // at the open end of a piece (where the compute cut the line) the line may be
+		  // extended straight by detect_line_extend, so that a node near the MD boundary
+		  // keeps following the core until it is released
+		  const UInt j = segs[q];
+		  const bool open_lo = (j == 0 || rows[(j-1)*stride+9] != A[9]);
+		  const bool open_hi = (j+2 >= num_dislo || rows[(j+2)*stride+9] != A[9]);
+		  const Real ext = l2 > 1e-12 ? this->detect_line_extend/sqrt(l2) : 0.;
+		  t = std::min(open_hi ? 1.0+ext : 1.0, std::max(open_lo ? -ext : 0.0, t));
 		  Real c[3] = {A[0]+t*ab[0]-dd_node[0], A[1]+t*ab[1]-dd_node[1], A[2]+t*ab[2]-dd_node[2]};
 		  Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
 		  if (d < saved_dist) {
@@ -3194,6 +3203,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      is closer than this. Default 30.
   */
   this->parseKeyword("DETECT_LINE_REACH", this->detect_line_reach, 30.0);
+  /* LMKEYWORD DETECT_LINE_EXTEND
+     With 10-column detection rows: where a centreline piece ends (the compute cut it at
+     the MD region boundary) it is extended straight by this length for snapping. Default 6.
+  */
+  this->parseKeyword("DETECT_LINE_EXTEND", this->detect_line_extend, 6.0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
