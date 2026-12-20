@@ -18,10 +18,15 @@ Set `OVITO_THREAD_COUNT=1` when running under MPI.
     (Å), n is the glide-plane normal, and consecutive rows with the same
     `piece_id` form one polyline. Pieces are cut at the box (the MD region
     without the pad).
+  Partials up to `pair_dist` apart (default 30 Å) are paired, and each
+  midpoint is refined to the point midway between both partials.
 - `make_dxa_case.py SRC OUT [--lines] [--centro] [--md N] [--amel PATH]`
   copies an expanding-loop case (for example the sf410 case) and switches its
   detection to DXA. With `--lines` the compute returns the 10-column
   centreline rows.
+- `make_dxa_fr_case.py SRC OUT [--amel PATH] [--pair-dist A]` does the same
+  for the double Frank-Read case (test2), with slabs around both slip planes
+  and line mode.
 
 ## Line mode in C++
 

@@ -107,7 +107,7 @@ def _pieces(mask):
     return runs
 
 
-def full_centrelines(out, spacing=2.0, pair_dist=15.0, min_line_length=3.0):
+def full_centrelines(out, spacing=2.0, pair_dist=30.0, min_line_length=3.0):
     """Turn a DXA result into full-dislocation centrelines.
 
     Partials whose (lattice) Burgers vectors add up to a full 1/2<110> are paired; for every
@@ -158,9 +158,17 @@ def full_centrelines(out, spacing=2.0, pair_dist=15.0, min_line_length=3.0):
             for q2, sb2 in partners:
                 c, d = _closest_on_polyline(p, q2)
                 if d < pair_dist and (best is None or d < best[1]):
-                    best = (c, d, sb2)
+                    best = (c, d, sb2, q2)
             if best is not None:
-                mid[k] = 0.5 * (p + best[0]); ok[k] = True
+                # the midpoint to the nearest partner point depends on which partial it is
+                # sampled from when the two bow differently; a few fixed-point steps move it
+                # to the point midway between both partials (the same curve from either side)
+                m = 0.5 * (p + best[0])
+                for _ in range(3):
+                    cA, _d = _closest_on_polyline(m, q)
+                    cB, _d = _closest_on_polyline(m, best[3])
+                    m = 0.5 * (cA + cB)
+                mid[k] = m; ok[k] = True
                 bfull[k] = sb + best[2]
                 n = np.cross(sb, best[2]); nrm[k] = n / np.linalg.norm(n)
         if not ok.any():
@@ -172,7 +180,7 @@ def full_centrelines(out, spacing=2.0, pair_dist=15.0, min_line_length=3.0):
     return pieces, unpaired
 
 
-def dxa_centreline_rows(pos, box=None, spacing=2.0, pair_dist=15.0):
+def dxa_centreline_rows(pos, box=None, spacing=2.0, pair_dist=30.0):
     """DXA -> rows [x y z bx by bz nx ny nz piece_id] for DETECT_COMPUTE (10 columns).
 
     box = (xlo, xhi, zlo, zhi): keep only points inside; a piece is split where it leaves.
