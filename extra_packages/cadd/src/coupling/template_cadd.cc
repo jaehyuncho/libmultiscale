@@ -1345,6 +1345,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       UInt count_pad_around = 0; 
       UInt count_far_field  = 0;
       UInt count_true_disp  = 0;
+      UInt skipped_pad_segments = 0;   // (atom, DD segment) pairs without an offset-curve index
 
       STARTTIMER("applyDisplacement");
       
@@ -1529,13 +1530,19 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 		    //selected = true;
 		    Real B[] = {dd_points[index][6+11*j],dd_points[index][7+11*j],dd_points[index][8+11*j]};
 		    Real norm[] = {dd_points[index][12+11*j], dd_points[index][13+11*j], dd_points[index][14+11*j]};
+		    // the offset-curve index stays -2.222 when the pad line of this segment could not
+		    // be built (e.g. a DD node with 3 or more arms, such as a junction at a pinned
+		    // Frank-Read end, breaks the 2-arm chain): skip the segment for this step
+		    // instead of aborting; counted and reported once per call
+		    Real idx_number_real = dd_points[index][15+11*j];
+		    if(idx_number_real < 0. || idx_number_real >= (Real) num_dd_pts){
+		      ++skipped_pad_segments;
+		      continue;
+		    }
 		    UInt slip_case = slipCase(norm[0], norm[1], norm[2], "Barnett pad displacement");
 
 		    ComputeAnalyticDisplacements(disp_for_segment,B,A,burg,pos0_pbc);
 		    
-		    Real idx_number_real = dd_points[index][15+11*j];
-		    if(idx_number_real == -2.222)
-		      LM_FATAL("problem in idx for Node ("<<B[0]<<", "<<B[1]<<", "<<B[2]<<")");
 		    UInt idx_number = (UInt) idx_number_real;
 		    Real pts3[] = {dd_points[idx_number][27], dd_points[idx_number][28], dd_points[idx_number][29]};
 		    Real pts4[] = {dd_points[idx_number][30], dd_points[idx_number][31], dd_points[idx_number][32]};
@@ -1586,6 +1593,10 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       }
 
       STOPTIMER("applyDisplacement");
+      if (skipped_pad_segments &&
+	  Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic) == 0)
+	DUMP("pad displacement: " << skipped_pad_segments << " (atom, DD segment) pairs skipped on MD rank 0:"
+	     << " the pad line of the segment could not be built (DD node with 3+ arms?)", DBG_MESSAGE);
       free(dd_points[0]);
       free(dd_points);
       dd_points = NULL;
