@@ -842,7 +842,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       std::vector<Real> moved_to;      // x,y,z of the nodes moved in this pass
       UInt skipped_moves = 0;
       UInt line_snapped = 0, line_none = 0, line_offplane = 0, line_b_mismatch = 0;
-      UInt line_released = 0, line_kept_free = 0;
+      UInt line_released = 0, line_kept_free = 0, line_released_blocked = 0;
       // closest point on a DXA centreline segment whose Burgers vector is parallel (either
       // sign) to the node's arm 0; pass 1 ignores b if nothing matched. Returns 0: no
       // segment, 1: b matched, 2: matched only without b. Disp = closest point - x.
@@ -957,7 +957,12 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	      for (UInt k = 0; k < 3; ++k) { Real d = moved_to[m+k] - newP[k]; d2 += d*d; }
 	      closest = std::min(closest, sqrt(d2));
 	    }
-	    if (closest < min_node_dist) {
+	    if (closest < min_node_dist && line_mode && this->detect_line_release) {
+	      // two DD lines snapping onto one MD line (e.g. both arms of a Frank-Read loop after
+	      // the MD arms merged): let DD move the node, so the arms can annihilate in DD too
+	      nd.releaseSlave();
+	      ++line_released_blocked;
+	    } else if (closest < min_node_dist) {
 	      ++skipped_moves;
 	      DUMP("slaved DD node " << nd.getIndex() << " not moved: target (" << newP[0] << "," << newP[1]
 		   << "," << newP[2] << ") is " << closest << " A from another node", DBG_MESSAGE);
@@ -1001,7 +1006,8 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	     << line_snapped << ", no line within " << this->detect_line_reach << " A: " << line_none
 	     << ", snapped to a line of another Burgers vector: " << line_b_mismatch
 	     << ", line not in the node's glide plane: " << line_offplane
-	     << "; released (no line in reach) " << line_released << ", kept free " << line_kept_free, DBG_MESSAGE);
+	     << "; released (no line in reach) " << line_released << ", kept free " << line_kept_free
+	     << ", released (move onto another node) " << line_released_blocked, DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
@@ -3278,7 +3284,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      With 10-column detection rows: 1 (default) releases a slaved DD node that has no
      centreline within DETECT_LINE_REACH, and does not slave a free node inside the MD region
      until a centreline comes within reach, so DD moves the node meanwhile (e.g. both arms of
-     a Frank-Read loop after the MD lines annihilated). 0: such nodes stay slaved, unmoved.
+     a Frank-Read loop after the MD lines annihilated), and releases a slaved node whose move
+     would put it on top of another node (two DD lines snapping onto one MD line).
+     0: such nodes stay slaved, unmoved.
   */
   this->parseKeyword("DETECT_LINE_RELEASE", this->detect_line_release, (UInt)1);
   // /* LMKEYWORD NB_SLIPS
