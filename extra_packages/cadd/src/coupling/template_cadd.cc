@@ -3267,7 +3267,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      until a centreline comes within reach, so DD moves the node meanwhile (e.g. both arms of
      a Frank-Read loop after the MD lines annihilated). 0: such nodes stay slaved, unmoved.
   */
-  this->parseKeyword("DETECT_LINE_RELEASE", this->detect_line_release, 1);
+  this->parseKeyword("DETECT_LINE_RELEASE", this->detect_line_release, (UInt)1);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
