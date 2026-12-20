@@ -1593,6 +1593,10 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       }
 
       STOPTIMER("applyDisplacement");
+      if (this->bad_pad_disp_count)
+	DUMP("pad displacement: " << this->bad_pad_disp_count << " pad atoms kept in place on this MD rank:"
+	     << " non-finite or > " << this->max_pad_disp << " A dislocation displacement", DBG_MESSAGE);
+      this->bad_pad_disp_count = 0;
       if (skipped_pad_segments &&
 	  Communicator::getCommunicator().groupRank(lm_my_proc_id,this->comm_group_atomic) == 0)
 	DUMP("pad displacement: " << skipped_pad_segments << " (atom, DD segment) pairs skipped on MD rank 0:"
@@ -2882,6 +2886,15 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDisplacement(RefAtom at,
 
   Real disp_strain[]={0.0, 0.0, 0.0}; 
   Real disp_tilt[]={0.0, 0.0, 0.0}; 
+
+  // a pad atom's dislocation displacement is of the order of b; a non-finite or huge value
+  // comes from a degenerate DD segment and would throw the atom out of the box (LAMMPS then
+  // segfaults in Neighbor::bin_atoms): keep the atom where it is for this step
+  for (UInt i = 0; i < 3; ++i)
+    if (!std::isfinite(dislo_disp[i]) || fabs(dislo_disp[i]) > this->max_pad_disp) {
+      ++this->bad_pad_disp_count;
+      return;
+    }
   
   shear_strain(at,disp_strain);
   tilt_strain(at,disp_tilt);
@@ -3219,6 +3232,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      the MD region boundary) it is extended straight by this length for snapping. Default 6.
   */
   this->parseKeyword("DETECT_LINE_EXTEND", this->detect_line_extend, 6.0);
+  /* LMKEYWORD MAX_PAD_DISPLACEMENT
+     Largest dislocation displacement (A) applied to a pad atom; a pad atom whose computed
+     displacement is larger or not finite keeps its position for that step. Default 20.
+  */
+  this->parseKeyword("MAX_PAD_DISPLACEMENT", this->max_pad_disp, 20.0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
