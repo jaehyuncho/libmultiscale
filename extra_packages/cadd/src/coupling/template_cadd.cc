@@ -842,6 +842,44 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       std::vector<Real> moved_to;      // x,y,z of the nodes moved in this pass
       UInt skipped_moves = 0;
       UInt line_snapped = 0, line_none = 0, line_offplane = 0, line_b_mismatch = 0;
+      UInt line_released = 0, line_kept_free = 0;
+      // closest point on a DXA centreline segment whose Burgers vector is parallel (either
+      // sign) to the node's arm 0; pass 1 ignores b if nothing matched. Returns 0: no
+      // segment, 1: b matched, 2: matched only without b. Disp = closest point - x.
+      auto lineSearch = [&](RefDDNode & n, const Real x[3], Real Disp[3], Real best_n[3], Real & dist) -> int {
+	Real bd[3] = {n.burgersVectorX(0), n.burgersVectorY(0), n.burgersVectorZ(0)};
+	Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
+	dist = 1e+8;
+	for (UInt pass = 0; pass < 2; ++pass) {
+	  bool found = false;
+	  for (UInt q = 0; q < segs.size(); ++q) {
+	    const Real *A = &rows[segs[q]*stride], *B = &rows[(segs[q]+1)*stride];
+	    if (pass == 0 && lbd > 0.) {
+	      Real lb = sqrt(A[3]*A[3]+A[4]*A[4]+A[5]*A[5]);
+	      if (lb > 0. && fabs(A[3]*bd[0]+A[4]*bd[1]+A[5]*bd[2]) < 0.9*lb*lbd) continue;
+	    }
+	    Real ab[3] = {B[0]-A[0], B[1]-A[1], B[2]-A[2]};
+	    Real l2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+	    Real t = l2 > 1e-12 ? ((x[0]-A[0])*ab[0]+(x[1]-A[1])*ab[1]+(x[2]-A[2])*ab[2])/l2 : 0.;
+	    // at the open end of a piece (where the compute cut the line) the line may be
+	    // extended straight by detect_line_extend, so that a node near the MD boundary
+	    // keeps following the core until it is released
+	    const UInt j = segs[q];
+	    const bool open_lo = (j == 0 || rows[(j-1)*stride+9] != A[9]);
+	    const bool open_hi = (j+2 >= num_dislo || rows[(j+2)*stride+9] != A[9]);
+	    const Real ext = l2 > 1e-12 ? this->detect_line_extend/sqrt(l2) : 0.;
+	    t = std::min(open_hi ? 1.0+ext : 1.0, std::max(open_lo ? -ext : 0.0, t));
+	    Real c[3] = {A[0]+t*ab[0]-x[0], A[1]+t*ab[1]-x[1], A[2]+t*ab[2]-x[2]};
+	    Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
+	    if (d < dist) {
+	      dist = d; found = true;
+	      for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; }
+	    }
+	  }
+	  if (found) return pass == 0 ? 1 : 2;
+	}
+	return 0;
+      };
       IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
       for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
 	
@@ -857,38 +895,16 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    
 	    Real saved_dist = 1e+8;
 	    if (line_mode) {
-	      // closest point on a DXA centreline segment whose Burgers vector is parallel
-	      // (either sign) to this node's; no move if none is within detect_line_reach
-	      Real bd[3] = {nd.burgersVectorX(0), nd.burgersVectorY(0), nd.burgersVectorZ(0)};
-	      Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
 	      Real best_n[3] = {0.,0.,0.};
-	      bool found = false;
-	      for (UInt pass = 0; pass < 2 && !found; ++pass) {   // pass 1: ignore b if nothing matched
-		for (UInt q = 0; q < segs.size(); ++q) {
-		  const Real *A = &rows[segs[q]*stride], *B = &rows[(segs[q]+1)*stride];
-		  if (pass == 0 && lbd > 0.) {
-		    Real lb = sqrt(A[3]*A[3]+A[4]*A[4]+A[5]*A[5]);
-		    if (lb > 0. && fabs(A[3]*bd[0]+A[4]*bd[1]+A[5]*bd[2]) < 0.9*lb*lbd) continue;
-		  }
-		  Real ab[3] = {B[0]-A[0], B[1]-A[1], B[2]-A[2]};
-		  Real l2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
-		  Real t = l2 > 1e-12 ? ((dd_node[0]-A[0])*ab[0]+(dd_node[1]-A[1])*ab[1]+(dd_node[2]-A[2])*ab[2])/l2 : 0.;
-		  // at the open end of a piece (where the compute cut the line) the line may be
-		  // extended straight by detect_line_extend, so that a node near the MD boundary
-		  // keeps following the core until it is released
-		  const UInt j = segs[q];
-		  const bool open_lo = (j == 0 || rows[(j-1)*stride+9] != A[9]);
-		  const bool open_hi = (j+2 >= num_dislo || rows[(j+2)*stride+9] != A[9]);
-		  const Real ext = l2 > 1e-12 ? this->detect_line_extend/sqrt(l2) : 0.;
-		  t = std::min(open_hi ? 1.0+ext : 1.0, std::max(open_lo ? -ext : 0.0, t));
-		  Real c[3] = {A[0]+t*ab[0]-dd_node[0], A[1]+t*ab[1]-dd_node[1], A[2]+t*ab[2]-dd_node[2]};
-		  Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
-		  if (d < saved_dist) {
-		    saved_dist = d; found = true;
-		    for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; }
-		  }
-		}
-		if (found && pass == 1) ++line_b_mismatch;
+	      const int hit = lineSearch(nd, dd_node, Disp, best_n, saved_dist);
+	      const bool found = (hit > 0);
+	      if (hit == 2) ++line_b_mismatch;
+	      if ((!found || saved_dist > this->detect_line_reach) && this->detect_line_release && !segs.empty()) {
+		// no MD dislocation near this slaved node (e.g. the MD line annihilated at a
+		// Frank-Read pinch-off): let DD move it until a line comes within reach again
+		nd.releaseSlave();
+		++line_released;
+		continue;
 	      }
 	      if (!found || saved_dist > this->detect_line_reach) {
 		for (UInt k = 0; k < 3; ++k) Disp[k] = 0.;
@@ -964,6 +980,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	     (nd.getConstraint() != 7) ){
 	    // pinned nodes (constraint 7, e.g. Frank-Read source ends) keep their pin, as in init();
 	    // setSlave() would overwrite the constraint and let them drift with the MD core
+	    if (line_mode && this->detect_line_release && !segs.empty()) {
+	      Real D[3], bn[3], dist;
+	      if (lineSearch(nd, dd_node, D, bn, dist) == 0 || dist > this->detect_line_reach) {
+		++line_kept_free;
+		continue;
+	      }
+	    }
 	    nd.setSlave();
 	    DUMP("Node "<< nd.getIndex() <<" is newly registred as pad node", DBG_MESSAGE);
 	  }
@@ -977,7 +1000,8 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	DUMP("DXA_LINES: " << num_dislo << " rows, " << segs.size() << " segments; slaved nodes snapped "
 	     << line_snapped << ", no line within " << this->detect_line_reach << " A: " << line_none
 	     << ", snapped to a line of another Burgers vector: " << line_b_mismatch
-	     << ", line not in the node's glide plane: " << line_offplane, DBG_MESSAGE);
+	     << ", line not in the node's glide plane: " << line_offplane
+	     << "; released (no line in reach) " << line_released << ", kept free " << line_kept_free, DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
@@ -3237,6 +3261,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      displacement is larger or not finite keeps its position for that step. Default 20.
   */
   this->parseKeyword("MAX_PAD_DISPLACEMENT", this->max_pad_disp, 20.0);
+  /* LMKEYWORD DETECT_LINE_RELEASE
+     With 10-column detection rows: 1 (default) releases a slaved DD node that has no
+     centreline within DETECT_LINE_REACH, and does not slave a free node inside the MD region
+     until a centreline comes within reach, so DD moves the node meanwhile (e.g. both arms of
+     a Frank-Read loop after the MD lines annihilated). 0: such nodes stay slaved, unmoved.
+  */
+  this->parseKeyword("DETECT_LINE_RELEASE", this->detect_line_release, 1);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */

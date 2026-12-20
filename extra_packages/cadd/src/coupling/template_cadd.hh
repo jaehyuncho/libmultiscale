@@ -740,7 +740,9 @@ protected:
   Real detect_line_extend;
   //! largest dislocation displacement applied to a pad atom (A); larger or non-finite: atom kept in place
   Real max_pad_disp;
-  UInt bad_pad_disp_count = 0;  // DETECT_LINE_EXTEND
+  UInt bad_pad_disp_count = 0;
+  //! line mode: release slaved nodes without a centreline in reach (DETECT_LINE_RELEASE)
+  UInt detect_line_release;  // DETECT_LINE_EXTEND
 
   int  detect_simple_direction[3];
   bool detect_simple_bool;
