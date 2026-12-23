@@ -203,7 +203,9 @@ void Parser::parseConfigFile(const std::string& file,
   current_line.pop_back();
   section_units.pop_back();
 
-  units_converter.setInUnits(section_units.back());
+  // after the outermost file the stack is empty: back() would be undefined (ASan: heap
+  // overflow in computeConversions); fall back to the default real units pushed above
+  units_converter.setInUnits(section_units.empty() ? real_unit_system : section_units.back());
   units_converter.computeConversions();
 
   opened_ifstreams.pop_back();
