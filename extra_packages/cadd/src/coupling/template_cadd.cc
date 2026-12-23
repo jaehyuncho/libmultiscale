@@ -847,6 +847,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       // closest point on a DXA centreline segment whose Burgers vector is parallel (either
       // sign) to the node's arm 0; pass 1 ignores b if nothing matched. Returns 0: no
       // segment, 1: b matched, 2: matched only without b. Disp = closest point - x.
+      Real hit_t[3] = {0.,0.,0.};      // unit direction of the centreline segment last hit
       auto lineSearch = [&](RefDDNode & n, const Real x[3], Real Disp[3], Real best_n[3], Real & dist) -> int {
 	Real bd[3] = {n.burgersVectorX(0), n.burgersVectorY(0), n.burgersVectorZ(0)};
 	Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
@@ -874,7 +875,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
 	    if (d < dist) {
 	      dist = d; found = true;
-	      for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; }
+	      for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; hit_t[k] = l2 > 1e-12 ? ab[k]/sqrt(l2) : 0.; }
 	    }
 	  }
 	  if (found) return pass == 0 ? 1 : 2;
@@ -927,7 +928,11 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 		    Real nn[3] = {best_n[0]/ln, best_n[1]/ln, best_n[2]/ln};
 		    Real bd[3] = {nd.burgersVectorX(0), nd.burgersVectorY(0), nd.burgersVectorZ(0)};
 		    Real lb = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
-		    if (lb > 0. && fabs(nn[0]*bd[0]+nn[1]*bd[1]+nn[2]*bd[2]) < 0.05*lb) {
+		    // and the hit centreline segment must itself lie in that plane: a line that only
+		    // carries the normal of its partials (e.g. the MD-only arms joining the two
+		    // test2 sources, 19 degrees off (11-1)) is not followed
+		    const Real tn = fabs(hit_t[0]*nn[0]+hit_t[1]*nn[1]+hit_t[2]*nn[2]);
+		    if (lb > 0. && fabs(nn[0]*bd[0]+nn[1]*bd[1]+nn[2]*bd[2]) < 0.05*lb && tn < 0.15) {
 		      UInt switched = 0;
 		      for (UInt a = 0; a < nd.getNbrOfNeighs(); ++a) {
 			Real l[3], l2 = 0.;
