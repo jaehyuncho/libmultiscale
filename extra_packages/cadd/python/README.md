@@ -39,6 +39,10 @@ When the detection compute (`DETECT_COMPUTE`) returns 10 values per row,
   place.
 - Open piece ends (where a line is cut by the MD region) are extended
   straight by `DETECT_LINE_EXTEND` Å (default 6).
+- `DETECT_LINE_RELEASE` (default 1): a slaved node with no line in reach, or
+  whose snap would land on another node (two DD lines snapping onto one MD
+  line, as at a Frank-Read pinch-off), is released so DD moves it; a free
+  node inside the MD region is slaved again once a line is in reach.
 - The strip-centroid rule and the boundary margin do not apply.
 - Each detection writes one `DXA_LINES:` log line with the number of nodes
   snapped, the nodes with no line in reach, the nodes matched to a line of
@@ -49,3 +53,11 @@ own glide plane, so cross-slip is not followed yet.
 
 A compute that returns 3 values per row (point clouds) keeps the old
 nearest-point detection.
+
+## Pad safeguards (all detection modes)
+
+- `MAX_PAD_DISPLACEMENT` (default 20 Å): a pad atom whose computed
+  dislocation displacement is non-finite or larger keeps its position for that
+  step; the count is logged.
+- A DD segment whose pad line cannot be built (a node with three or more arms)
+  is skipped for that step instead of stopping the run.
