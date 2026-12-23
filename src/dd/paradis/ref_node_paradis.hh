@@ -332,6 +332,27 @@ public:
       return false;
   }
   
+  // Set the glide-plane normal of this node's arm n to nrm (unit vector), on both nodes of
+  // the segment: this node's arm and the neighbour's arm that points back here. Returns
+  // false (nothing changed) when the neighbour lives on another domain, whose copy could
+  // not be updated consistently from here.
+  bool setArmNormal(unsigned int n, const double nrm[3]){
+    Node_t * node = paradis_ptr->nodeKeys[this->index_node];
+    if ((int)n >= node->numNbrs) return false;
+    Tag_t & tag = node->nbrTag[n];
+    if (tag.domainID != paradis_ptr->myDomain) return false;
+    Node_t * nbr = paradis_ptr->nodeKeys[tag.index];
+    if (nbr == NULL) return false;
+    int back = -1;
+    for (int a = 0; a < nbr->numNbrs; ++a)
+      if (nbr->nbrTag[a].domainID == node->myTag.domainID &&
+	  nbr->nbrTag[a].index == node->myTag.index) { back = a; break; }
+    if (back < 0) return false;
+    node->nx[n] = nrm[0]; node->ny[n] = nrm[1]; node->nz[n] = nrm[2];
+    nbr->nx[back] = nrm[0]; nbr->ny[back] = nrm[1]; nbr->nz[back] = nrm[2];
+    return true;
+  }
+
   int getConstraint(){return this->paradis_ptr->nodeKeys[this->index_node]->constraint;}
 
   void setOldVel(unsigned int i, Real oldv){

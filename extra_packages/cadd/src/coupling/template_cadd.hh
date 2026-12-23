@@ -588,6 +588,9 @@ public:
 protected:
   void applyGlideConstraint(RefDDNode nd, Real disp[3]);
   UInt slipCase(Real nx, Real ny, Real nz, const char * where);
+  //! 2-fold crystal rotation mapping a glide plane other than x/y onto the y plane (false: none needed)
+  bool planeToY(const Real n[3], Real R[9]);
+  static void rotate3(const Real R[9], const Real v[3], Real out[3]);
   void snapAcrossLine(RefDDNode & nd, const Real x[3], const std::vector<double> & MX,
                       const std::vector<double> & MY, const std::vector<double> & MZ, Real disp[3]);
   void displacementPadNode(Real p[3], Real m1[3], Real m2[3], Real disp[3]);
@@ -743,6 +746,10 @@ protected:
   UInt bad_pad_disp_count = 0;
   //! line mode: release slaved nodes without a centreline in reach (DETECT_LINE_RELEASE)
   UInt detect_line_release;
+  UInt detect_line_cross_slip;
+  Real detect_cross_slip_tol;
+  //! pad simple shear u_z = sigma_xz/mu x (SHEAR_STRESS_XZ)
+  Real shear_stress_xz;
 
   int  detect_simple_direction[3];
   bool detect_simple_bool;

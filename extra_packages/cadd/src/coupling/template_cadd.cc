@@ -843,6 +843,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
       UInt skipped_moves = 0;
       UInt line_snapped = 0, line_none = 0, line_offplane = 0, line_b_mismatch = 0;
       UInt line_released = 0, line_kept_free = 0, line_released_blocked = 0;
+      UInt line_cross_slipped = 0, line_arms_switched = 0, line_cross_slip_refused = 0;
       // closest point on a DXA centreline segment whose Burgers vector is parallel (either
       // sign) to the node's arm 0; pass 1 ignores b if nothing matched. Returns 0: no
       // segment, 1: b matched, 2: matched only without b. Disp = closest point - x.
@@ -910,13 +911,38 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 		for (UInt k = 0; k < 3; ++k) Disp[k] = 0.;
 		++line_none;
 	      } else {
-		// does the line lie in this node's glide plane? (cross-slip is not followed yet:
-		// applyGlideConstraint keeps the node in its plane)
+		// does the line lie in this node's glide plane? Without DETECT_LINE_CROSS_SLIP
+		// applyGlideConstraint keeps the node in its plane (counted only)
 		Real g[3] = {nd.getNormal(0,0), nd.getNormal(0,1), nd.getNormal(0,2)};
 		Real lg = sqrt(g[0]*g[0]+g[1]*g[1]+g[2]*g[2]);
 		Real ln = sqrt(best_n[0]*best_n[0]+best_n[1]*best_n[1]+best_n[2]*best_n[2]);
-		if (lg > 0. && ln > 0. && fabs(g[0]*best_n[0]+g[1]*best_n[1]+g[2]*best_n[2]) < 0.95*lg*ln)
+		if (lg > 0. && ln > 0. && fabs(g[0]*best_n[0]+g[1]*best_n[1]+g[2]*best_n[2]) < 0.95*lg*ln) {
 		  ++line_offplane;
+		  // cross-slip: the MD line is on another plane that contains b (the DXA normal of a
+		  // dissociated line is bA x bB of its partials, a {111} plane). Put the arms that
+		  // lie in that plane (near-screw segments: |l.n| < DETECT_CROSS_SLIP_TOL) on it;
+		  // other arms keep their plane, so a node between a cross-slipped and a primary
+		  // segment stays on the intersection of both planes, as in ParaDiS cross-slip.
+		  if (this->detect_line_cross_slip) {
+		    Real nn[3] = {best_n[0]/ln, best_n[1]/ln, best_n[2]/ln};
+		    Real bd[3] = {nd.burgersVectorX(0), nd.burgersVectorY(0), nd.burgersVectorZ(0)};
+		    Real lb = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
+		    if (lb > 0. && fabs(nn[0]*bd[0]+nn[1]*bd[1]+nn[2]*bd[2]) < 0.05*lb) {
+		      UInt switched = 0;
+		      for (UInt a = 0; a < nd.getNbrOfNeighs(); ++a) {
+			Real l[3], l2 = 0.;
+			for (UInt k = 0; k < 3; ++k) { l[k] = nd.getNeighborNodeCoord(a,k) - dd_node[k]; l2 += l[k]*l[k]; }
+			if (l2 < 1e-12) continue;
+			if (fabs(l[0]*nn[0]+l[1]*nn[1]+l[2]*nn[2]) < this->detect_cross_slip_tol*sqrt(l2) &&
+			    nd.setArmNormal(a, nn))
+			  ++switched;
+		      }
+		      if (switched) { ++line_cross_slipped; line_arms_switched += switched; }
+		      else ++line_cross_slip_refused;
+		    } else
+		      ++line_cross_slip_refused;
+		  }
+		}
 		++line_snapped;
 	      }
 	    }
@@ -1007,7 +1033,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	     << ", snapped to a line of another Burgers vector: " << line_b_mismatch
 	     << ", line not in the node's glide plane: " << line_offplane
 	     << "; released (no line in reach) " << line_released << ", kept free " << line_kept_free
-	     << ", released (move onto another node) " << line_released_blocked, DBG_MESSAGE);
+	     << ", released (move onto another node) " << line_released_blocked
+	     << "; cross-slip: nodes " << line_cross_slipped << " (arms " << line_arms_switched
+	     << "), not switched " << line_cross_slip_refused, DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
@@ -1580,7 +1608,9 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 		      ++skipped_pad_segments;
 		      continue;
 		    }
-		    UInt slip_case = slipCase(norm[0], norm[1], norm[2], "Barnett pad displacement");
+		    Real Rpl[9];
+		    const bool mapped = planeToY(norm, Rpl);
+		    UInt slip_case = mapped ? 1 : slipCase(norm[0], norm[1], norm[2], "Barnett pad displacement");
 
 		    ComputeAnalyticDisplacements(disp_for_segment,B,A,burg,pos0_pbc);
 		    diagHuge("analytic", disp_for_segment, pos0_pbc, A, B, burg, norm);
@@ -1588,7 +1618,16 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
 		    UInt idx_number = (UInt) idx_number_real;
 		    Real pts3[] = {dd_points[idx_number][27], dd_points[idx_number][28], dd_points[idx_number][29]};
 		    Real pts4[] = {dd_points[idx_number][30], dd_points[idx_number][31], dd_points[idx_number][32]};
- 		    if(PointInSquare(pts1,pts2,pts3,pts4,pos0_pbc,slip_case) ){
+		    bool in_square;
+		    if (mapped) {
+		      // the plane of this segment is not x or y: test in the frame where it is y
+		      Real q1[3], q2[3], q3[3], q4[3], qp[3];
+		      rotate3(Rpl, pts1, q1); rotate3(Rpl, pts2, q2); rotate3(Rpl, pts3, q3);
+		      rotate3(Rpl, pts4, q4); rotate3(Rpl, pos0_pbc, qp);
+		      in_square = PointInSquare(q1,q2,q3,q4,qp,1);
+		    } else
+		      in_square = PointInSquare(pts1,pts2,pts3,pts4,pos0_pbc,slip_case);
+ 		    if(in_square){
 		          double distance = distance_between_line_and_point3D(pos0_pbc,A,B);
 			  if(distance <= this->rmax){
 			    bool success (false);
@@ -1729,6 +1768,38 @@ UInt CADD_template<DomainDD,DomainMD,Dim>::slipCase(Real nx, Real ny, Real nz, c
 
 /* -------------------------------------------------------------------------- */
 template <typename DomainDD, typename DomainMD, UInt Dim>
+bool CADD_template<DomainDD,DomainMD,Dim>::planeToY(const Real n[3], Real R[9])
+{
+  // For a glide-plane normal n not along x or y (a cross-slip plane), the 180-degree
+  // rotation about the bisector a of y and +-n: R = 2 a a^T - I, symmetric and its own
+  // inverse, R n = +-y. With y = [111] the bisector of two {111} normals is a <100> or
+  // <110> axis, both 2-fold axes of the FCC lattice, so R maps the crystal onto itself and
+  // the core templates of the y plane apply. Returns false (R unset) for the x and y planes
+  // and for a zero normal, which keep the old code path.
+  Real ln = sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+  if (ln < 0.5) return false;
+  Real nn[3] = {n[0]/ln, n[1]/ln, n[2]/ln};
+  const Real tol = 1.0e-3;
+  if (fabs(fabs(nn[0])-1.0) < tol || fabs(fabs(nn[1])-1.0) < tol) return false;
+  const Real s = (nn[1] >= 0.) ? 1.0 : -1.0;
+  Real a[3] = {s*nn[0], s*nn[1] + 1.0, s*nn[2]};
+  Real la2 = a[0]*a[0]+a[1]*a[1]+a[2]*a[2];
+  for (UInt r = 0; r < 3; ++r)
+    for (UInt c = 0; c < 3; ++c)
+      R[3*r+c] = 2.0*a[r]*a[c]/la2 - (r == c ? 1.0 : 0.0);
+  return true;
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
+void CADD_template<DomainDD,DomainMD,Dim>::rotate3(const Real R[9], const Real v[3], Real out[3])
+{
+  for (UInt r = 0; r < 3; ++r)
+    out[r] = R[3*r]*v[0] + R[3*r+1]*v[1] + R[3*r+2]*v[2];
+}
+
+/* -------------------------------------------------------------------------- */
+template <typename DomainDD, typename DomainMD, UInt Dim>
 bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *tdisp,
 									Real current_node[], 
 									Real next_node[], 
@@ -1736,6 +1807,27 @@ bool CADD_template<DomainDD,DomainMD,Dim>::ComputeTemplateDisplacements(Real *td
 									Real normal[],
 									Real pos0[])
 {
+  {
+    // a glide plane other than x or y (cross-slip): the 2-fold crystal rotation R maps the
+    // segment onto the y plane, where the core templates were computed; u = R u'. R b is
+    // -b for a Burgers vector in both planes: reverse b and the line together (the same
+    // dislocation) so that b keeps the sense of ANGLE_BETWEEN_B_AND_X the templates assume.
+    Real R[9];
+    if (planeToY(normal, R)) {
+      Real A2[3], B2[3], b2[3], n2[3], p2[3], u2[3];
+      rotate3(R, current_node, A2); rotate3(R, next_node, B2); rotate3(R, burger, b2);
+      rotate3(R, normal, n2); rotate3(R, pos0, p2);
+      const Real th = this->angle_between_b_and_x/180.0*M_PI;
+      bool ok;
+      if (b2[0]*cos(th) + b2[2]*sin(th) < 0.) {
+	for (UInt k = 0; k < 3; ++k) b2[k] = -b2[k];
+	ok = ComputeTemplateDisplacements(u2, B2, A2, b2, n2, p2);
+      } else
+	ok = ComputeTemplateDisplacements(u2, A2, B2, b2, n2, p2);
+      if (ok) rotate3(R, u2, tdisp);
+      return ok;
+    }
+  }
   Real burgers_x = burger[0];  Real burgers_y = burger[1];  Real burgers_z = burger[2];
   Real nx = normal[0];         Real ny = normal[1];         Real nz = normal[2];
   
@@ -1922,6 +2014,19 @@ void CADD_template<DomainDD,DomainMD,Dim>::ComputeOffsetParallelCurve(UInt num_d
     Real current_node[3] = {node_x, node_y, node_z};
     UInt slip_case = 3;
 
+    // a glide plane other than x or y (cross-slip): build the offsets in the frame where
+    // that plane is the y plane (2-fold crystal rotation R, R = R^-1) and rotate them back
+    Real Rpl[9];
+    bool mapped = false;
+    for (int j = 1; j >= 0 && !mapped; --j) {
+      Real nj[3] = {dd_points[i][12+j*11], dd_points[i][13+j*11], dd_points[i][14+j*11]};
+      mapped = planeToY(nj, Rpl);
+    }
+    if (mapped) {
+      Real c[3]; rotate3(Rpl, current_node, c);
+      node_x = c[0]; node_y = c[1]; node_z = c[2];
+    }
+
     for (UInt j=0; j < 2; ++j){
       Real next_x = dd_points[i][6+j*11];
       Real next_y = dd_points[i][7+j*11];
@@ -1933,7 +2038,13 @@ void CADD_template<DomainDD,DomainMD,Dim>::ComputeOffsetParallelCurve(UInt num_d
       
       Real angle_between_neighbor = 0.0;
       
-      slip_case = slipCase(next_nx, next_ny, next_nz, "ComputeOffsetParallelCurve");
+      if (mapped) {
+	Real q[3] = {next_x, next_y, next_z}, r[3];
+	rotate3(Rpl, q, r);
+	next_x = r[0]; next_y = r[1]; next_z = r[2];
+	slip_case = 1;
+      } else
+	slip_case = slipCase(next_nx, next_ny, next_nz, "ComputeOffsetParallelCurve");
       if (slip_case == 0)
 	angle_between_neighbor = atan2(next_y-node_y, next_z-node_z);
       else if (slip_case == 1)
@@ -1962,6 +2073,12 @@ void CADD_template<DomainDD,DomainMD,Dim>::ComputeOffsetParallelCurve(UInt num_d
     angles[1] = radian2degree(angles[1]);
     avgangle = (angles[0] + angles[1])/count;
     findCorrectOffsets(avgangle,dX1,dX2,slip_case);
+    if (mapped) {
+      Real r1[3], r2[3];
+      rotate3(Rpl, dX1, r1); rotate3(Rpl, dX2, r2);
+      for (UInt k = 0; k < 3; ++k) { dX1[k] = r1[k]; dX2[k] = r2[k]; }
+      node_x = current_node[0]; node_y = current_node[1]; node_z = current_node[2];
+    }
 
     dd_points[i][27] = node_x + dX1[0];
     dd_points[i][28] = node_y + dX1[1];
@@ -2155,7 +2272,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::shear_strain(RefAtom at,Real disp[])
 
   disp[0] = eps_yx*at.position0(1);
   disp[1] = eps_xy*at.position0(0) + eps_zy*at.position0(2);
-  disp[2] = eps_yz*at.position0(1);
+  disp[2] = eps_yz*at.position0(1) + this->shear_stress_xz/this->mu0*at.position0(0);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -3182,6 +3299,12 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      Specifies the shear stersses with respect to Y plane.
   */
   this->parseVectorKeyword("SHEAR_STRESSES", 4, this->shear_stresses);
+  /* LMKEYWORD SHEAR_STRESS_XZ
+     Shear stress sigma_xz imposed on the pad as the simple shear u_z = sigma_xz/mu x (the
+     same form as sigma_yz in SHEAR_STRESSES); default 0. The MD initial strain and the
+     ParaDiS applied stress must carry the same component.
+  */
+  this->parseKeyword("SHEAR_STRESS_XZ", this->shear_stress_xz, 0.0);
   /* LMKEYWORD TILT_STRESSES
      Specifies the shear stersses imposed by tilting.
   */
@@ -3289,6 +3412,20 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      0: such nodes stay slaved, unmoved.
   */
   this->parseKeyword("DETECT_LINE_RELEASE", this->detect_line_release, (UInt)1);
+  /* LMKEYWORD DETECT_LINE_CROSS_SLIP
+     Line mode (10-column DETECT_COMPUTE) only. 1: when the MD line a slaved DD node is
+     snapped to lies on another glide plane that contains the node's Burgers vector, the
+     node's arms that lie in that plane (see DETECT_CROSS_SLIP_TOL) take its normal, so the
+     node follows the MD line onto the cross-slip plane. 0 (default): such hits are only
+     counted and the node stays in its plane.
+  */
+  this->parseKeyword("DETECT_LINE_CROSS_SLIP", this->detect_line_cross_slip, (UInt)0);
+  /* LMKEYWORD DETECT_CROSS_SLIP_TOL
+     An arm moves to the cross-slip plane n when |l.n| < DETECT_CROSS_SLIP_TOL |l| for its
+     segment direction l (default 0.3: within about 18 degrees of screw for the two {111}
+     planes of a <110> Burgers vector).
+  */
+  this->parseKeyword("DETECT_CROSS_SLIP_TOL", this->detect_cross_slip_tol, 0.3);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
