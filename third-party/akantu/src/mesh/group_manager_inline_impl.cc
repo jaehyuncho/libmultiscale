@@ -92,7 +92,7 @@ dumper::Field * GroupManager
 
 /* -------------------------------------------------------------------------- */
 template <typename T,
-	  template<typename T, bool filtered> class dump_type> ///< type of InternalMaterialField
+	  template<typename, bool> class dump_type> ///< type of InternalMaterialField
 dumper::Field * GroupManager::createElementalField(const ElementTypeMapArray<T> & field,
 						   const std::string & group_name,
 						   UInt spatial_dimension,

@@ -272,7 +272,7 @@ public:
       ;
 
     nodes
-      =   *(qi::char_(',') >> option)
+      =   *(qi::lit(',') >> option)
            >> spirit::eol
 	   >> *( (qi::int_
 		  > node_position) [ lazy_node_read(phx::ref(mesh),
@@ -285,10 +285,10 @@ public:
 
     elements
       =   (
-             (  qi::char_(',') >> qi::no_case[qi::lit("type")] >> '='
+             (  qi::lit(',') >> qi::no_case[qi::lit("type")] >> '='
 		>> abaqus_element_type  [ lbs::_a = lbs::_1 ]
 	     )
-	  ^  *(qi::char_(',') >> option)
+	  ^  *(qi::lit(',') >> option)
 	  )
           >> spirit::eol
 	  >> *(  (qi::int_
@@ -305,14 +305,14 @@ public:
     elements_set
       =   (
              (
-	        (  qi::char_(',') >> qi::no_case[ qi::lit("elset") ] >> '='
+	        (  qi::lit(',') >> qi::no_case[ qi::lit("elset") ] >> '='
 		   >> value [ lbs::_a = &lazy_element_group_create(phx::ref(mesh), lbs::_1) ]
                 )
-	     ^  *(qi::char_(',') >> option)
+	     ^  *(qi::lit(',') >> option)
 	     )
 	     >> spirit::eol
 	     >> qi::skip
-	          (qi::char_(',') | qi::space)
+	          (qi::lit(',') | qi::space)
 	          [ +(qi::int_ [ lazy_add_element_to_group(lbs::_a,
 							   lbs::_1,
 							   phx::cref(abaqus_elements_to_akantu)
@@ -326,15 +326,15 @@ public:
     nodes_set
       =   (
              (
-	        (  qi::char_(',')
+	        (  qi::lit(',')
 		   >> qi::no_case[ qi::lit("nset") ] >> '='
 		   >> value [ lbs::_a = &lazy_node_group_create(phx::ref(mesh), lbs::_1) ]
                 )
-	     ^  *(qi::char_(',') >> option)
+	     ^  *(qi::lit(',') >> option)
 	     )
 	     >> spirit::eol
 	     >> qi::skip
-	         (qi::char_(',') | qi::space)
+	         (qi::lit(',') | qi::space)
                  [ +(qi::int_ [ lazy_add_node_to_group(lbs::_a,
 						       lbs::_1,
 						       phx::cref(abaqus_nodes_to_akantu)
@@ -347,24 +347,24 @@ public:
 
     material
       =   (
-             (  qi::char_(',') >> qi::no_case[ qi::lit("name") ] >> '='
+             (  qi::lit(',') >> qi::no_case[ qi::lit("name") ] >> '='
 		>> value  [ phx::push_back(phx::ref(material_names), lbs::_1) ]
 	     )
-	  ^  *(qi::char_(',') >> option)
+	  ^  *(qi::lit(',') >> option)
 	  ) >> spirit::eol;
       ;
 
     node_position
-      =   +(qi::char_(',') > real [ phx::push_back(lbs::_val, lbs::_1) ])
+      =   +(qi::lit(',') > real [ phx::push_back(lbs::_val, lbs::_1) ])
       ;
 
     connectivity
-      = +(qi::char_(',') > qi::int_ [ phx::push_back(lbs::_val, lbs::_1) ])
+      = +(qi::lit(',') > qi::int_ [ phx::push_back(lbs::_val, lbs::_1) ])
       ;
 
 
     any_section
-      =   *(qi::char_(',') >> option) > spirit::eol
+      =   *(qi::lit(',') >> option) > spirit::eol
       >   *any_line
       ;
 

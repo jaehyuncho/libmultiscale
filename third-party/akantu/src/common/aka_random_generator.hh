@@ -156,7 +156,7 @@ public:
 
   /// function to print the contain of the class
   virtual void printself(std::ostream & stream, int indent = 0) const {
-    stream << "Rand48Generator [seed=" << seed << "]";
+    stream << "Rand48Generator [seed=" << _seed << "]";
   }
 
   /* ------------------------------------------------------------------------ */
