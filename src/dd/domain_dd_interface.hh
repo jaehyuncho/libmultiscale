@@ -74,6 +74,15 @@ public:
     LM_TOIMPLEMENT;
   }
 
+  /*! compute the (infinite-body) DD stress at a set of points:
+      positions = x0 y0 z0 x1 ..., stresses = 6 per point (xx yy zz yz xz xy),
+      in the DD code's own stress unit. Every rank of the DD group must call it
+      with the same points; every rank gets the full sum over all segments. */
+  virtual void computeStresses(std::vector<Real> & positions,
+                               std::vector<Real> & stresses){
+    LM_TOIMPLEMENT;
+  }
+
   //! compute displacement field for a position with a given segment
   virtual void computeBarnett(Real *A, Real *B, Real *C, Real *burg, 
 			      Real *dispPointU, Real *dispPointX, Real pois){

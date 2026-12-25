@@ -70,6 +70,16 @@ set(LIBMULTISCALE_COUPLER_LIST_CADD
   "((Needleman,NEEDLEMAN,DDTYPE,CONTINUUMTYPE))"
   )
 
+# DD-FEM superposition coupler: uses Akantu directly, so only with the Akantu plugin
+if(LIBMULTISCALE_AKANTU_PLUGIN)
+  list(APPEND LIBMULTISCALE_COUPLER_HDRS_LIST_CADD coupling/dd_fem_superposition.hh)
+  list(APPEND LIBMULTISCALE_CADD_FILES
+    coupling/dd_fem_superposition.hh
+    coupling/dd_fem_superposition.cc)
+  list(APPEND LIBMULTISCALE_COUPLER_LIST_CADD
+    "((DDFEMSuperposition,DDFEM,DDTYPE,CONTINUUMTYPE))")
+endif()
+
 set(LIBMULTISCALE_FILTER_LIST_CADD
   "((FilterPoint,POINT))"
   #"((ComputeDislocDetn,DISLOCDETN))"

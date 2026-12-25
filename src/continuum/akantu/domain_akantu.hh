@@ -164,6 +164,10 @@ public:
   //! returns whether an md domain is perdiodic in direction dir
   virtual bool isPeriodic(UInt dir){return this->pbc[dir];}
 
+  //! direct access to the Akantu objects (used by the DD-FEM superposition coupler)
+  akantu::SolidMechanicsModel & getAkantuModel(){return *this->model;}
+  akantu::Mesh & getAkantuMesh(){return *this->mesh;}
+
 protected:
   //! function for keyword parsing
   void declareParams();

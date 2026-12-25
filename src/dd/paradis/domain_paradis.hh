@@ -96,6 +96,8 @@ public:
                             std::vector<Real> & displacements);
 
   //! compute displacement field for a position with a given segment
+  void computeStresses(std::vector<Real> & positions,
+                       std::vector<Real> & stresses);
   void computeBarnett(Real *A, Real *B, Real *C, Real *burg, 
 		      Real *dispPointU, Real *dispPointX, Real pois);
 

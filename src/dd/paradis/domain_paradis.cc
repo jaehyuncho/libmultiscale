@@ -70,6 +70,13 @@ extern "C" {
   void ComputeProjectedPoint(real8 *A, real8 *C, real8 *burg, real8 *P);
 
   void GetFieldPointStress(Home_t *home, real8 x, real8 y, real8 z, real8 totStress[3][3]);
+  void StressDueToSeg(real8 px, real8 py, real8 pz,
+                      real8 p1x, real8 p1y, real8 p1z,
+                      real8 p2x, real8 p2y, real8 p2z,
+                      real8 bx, real8 by, real8 bz,
+                      real8 a, real8 MU, real8 NU, real8 *stress);
+  Node_t *GetNeighborNode(Home_t *home, Node_t *node, int n);
+  int OrderNodes(const void *a, const void *b);
 #  ifdef FPES_ON
 #    include <fpcontrol.h>
 #  endif
@@ -147,6 +154,56 @@ void DomainPARADIS::computeDisplacements(std::vector<Real> & positions,
   this->paradis_ptr->dispPointU = &displacements[0];
   // Calculate the displacements.
   PointDisplacements(this->paradis_ptr);
+}
+/* -------------------------------------------------------------------------- */
+/* Full infinite-body stress of all DD segments at the given points (direct sum
+   of the non-singular segment field, no cell cut-off and no FMM, unlike
+   GetFieldPointStress which only sums the neighbouring cells). Each segment is
+   counted once over all ParaDiS domains: by the domain owning the node with the
+   smaller tag. Free boundaries assumed (no periodic images). Output per point:
+   xx yy zz yz xz xy in Pa (ParaDiS shearModulus unit). Collective over the DD
+   group. */
+void DomainPARADIS::computeStresses(std::vector<Real> & positions,
+                                    std::vector<Real> & stresses){
+  Communicator &comm = Communicator::getCommunicator();
+  if(!comm.amIinGroup(this->getGroupID())) return;
+  LM_ASSERT(positions.size()%3==0,"computeStresses requires 3d points");
+  UInt npts = positions.size()/3;
+  stresses.assign(6*npts,0.);
+  if(!this->paradis_ptr) return;
+  Home_t *home = this->paradis_ptr;
+  Param_t *param = home->param;
+  if (param->xBoundType == Periodic || param->yBoundType == Periodic ||
+      param->zBoundType == Periodic)
+    LM_FATAL("computeStresses: periodic ParaDiS boundaries are not supported");
+  real8 a = param->rc, MU = param->shearModulus, NU = param->pois;
+  real8 st[6];
+  for (int i = 0; i < home->newNodeKeyPtr; ++i){
+    Node_t *node1 = home->nodeKeys[i];
+    if (node1 == NULL) continue;
+    for (int arm = 0; arm < node1->numNbrs; ++arm){
+      Node_t *node2 = GetNeighborNode(home, node1, arm);
+      if (node2 == NULL) continue;
+      if (OrderNodes(node1, node2) >= 0) continue;
+      real8 bx = node1->burgX[arm], by = node1->burgY[arm], bz = node1->burgZ[arm];
+      for (UInt p = 0; p < npts; ++p){
+        StressDueToSeg(positions[3*p], positions[3*p+1], positions[3*p+2],
+                       node1->x, node1->y, node1->z,
+                       node2->x, node2->y, node2->z,
+                       bx, by, bz, a, MU, NU, st);
+        // StressDueToSeg order: xx yy zz xy yz xz -> stored as xx yy zz yz xz xy
+        stresses[6*p+0] += st[0];
+        stresses[6*p+1] += st[1];
+        stresses[6*p+2] += st[2];
+        stresses[6*p+3] += st[4];
+        stresses[6*p+4] += st[5];
+        stresses[6*p+5] += st[3];
+      }
+    }
+  }
+  if (comm.getNBprocsOnGroup(this->getGroupID()) > 1 && npts > 0)
+    MPI_Allreduce(MPI_IN_PLACE, &stresses[0], 6*npts, MPI_DOUBLE, MPI_SUM,
+                  comm.getMpiGroup(this->getGroupID()));
 }
 /* -------------------------------------------------------------------------- */
 
@@ -494,7 +551,7 @@ void DomainPARADIS::imageForce(const double* position, const double* normal, dou
   GetFieldPointStress(this->paradis_ptr, position[0], position[1], position[2], totStress);
   for (unsigned int i = 0; i < n_dim; ++i) {
     force[i] = 0.;
-    for (unsigned int j = 0; i < n_dim; ++j) {
+    for (unsigned int j = 0; j < n_dim; ++j) {
       force[i] += totStress[i][j]*normal[j];
     }
   }
