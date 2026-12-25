@@ -3,6 +3,7 @@
 
 usage: python3 make_prismatic_case.py SRC_CASE_DIR OUT_DIR [options]
        python3 make_prismatic_case.py --relaxed OUT_DIR
+       python3 make_prismatic_case.py --temp T BASE_DIR OUT_DIR [--eps EPS] [--seed S]
 
 SRC is a test2 DXA case (e.g. test2_xslip_nohatch: Ercolessi Al, a = 4.032 A, x=[11-2], y=[111],
 z=[1-10], DXA centrelines, DETECT_LINE_ORDERED). Its lib_file.config, paradis.ctrl, lammps.config,
@@ -41,6 +42,13 @@ options:
   --amel PATH    AMEL executable for run_test2.pbs
   --lmp PATH     standalone LAMMPS for run_minimize.pbs (default $LMP_BIN, else lmp on PATH)
   --lmp-lib DIR  added to LD_LIBRARY_PATH for it (default $LMP_LIB, else none)
+--temp T BASE OUT: a finite-temperature copy of a finished prismatic case BASE (no new relaxation):
+  Langevin slabs at T; atoms and LAMMPS box of prismatic_atoms.lammps scaled by 1+eps about the
+  origin (reference positions follow at STEP0), interior (non-pad) atoms get velocities at 2T at
+  STEP0 (SEED S, default 4928); the geometry LETs XHI..ZLO are scaled by 1+eps. eps(T) from
+  the measured Ercolessi-Adams expansion (0.152 / 0.317 / 0.482 % at 100 / 200 / 300 K, linear
+  between) unless --eps. Unchanged: DD mobility (0 K table), core templates, ParaDiS burgMag.
+  fmm_tbl is linked to BASE's.
 Input files that are symlinks stay symlinks; fmm_tbl is copied (or linked if it is a link).
 """
 import os, re, shutil, sys
@@ -85,6 +93,76 @@ if sys.argv[1] == "--relaxed":
                "LAMMPS data file: prismatic loop case after CG minimization (make_prismatic_case.py --relaxed)")
     print("%s: %d atoms relaxed; displacement max %.3f A, > 0.5 A for %d atoms" % (
         case, n, np.linalg.norm(du, axis=1).max(), (np.linalg.norm(du, axis=1) > 0.5).sum()))
+    sys.exit(0)
+
+if sys.argv[1] == "--temp":
+    # finite T: BASE (a relaxed prismatic case) -> OUT at temperature T
+    T = float(sys.argv[2])
+    base, out = os.path.abspath(sys.argv[3]), os.path.abspath(sys.argv[4])
+    if "--eps" in sys.argv:
+        eps = opt("--eps", 0.0)
+    else:   # Ercolessi-Adams Al, NPT at zero pressure (LAMMPS 2022, 6912 atoms): a(0 K) = 4.032082 A
+        Tt, et = [0.0, 100.0, 200.0, 300.0], [0.0, 0.001516, 0.003165, 0.004822]
+        if not 0.0 <= T <= 300.0:
+            sys.exit("--temp: no measured expansion above 300 K, give --eps")
+        eps = float(np.interp(T, Tt, et))
+    seed = opt("--seed", 4928, int)
+    f = 1.0 + eps
+    os.makedirs(out)
+    for d in ["paraview", "dumps", "dxa_points", "snap", "restart"]:
+        os.makedirs(os.path.join(out, d))
+    for fn in os.listdir(base):
+        p = os.path.join(base, fn)
+        if fn == "fmm_tbl":
+            # large and unchanged: link to the base case's file
+            os.symlink(os.path.realpath(p), os.path.join(out, fn))
+        elif fn in ("paradis.ctrl", "lammps.config", "prismatic_loop.data") or fn.endswith(".pbs"):
+            shutil.copy(p, out)
+    # atoms and LAMMPS box expanded in the data file itself: the run starts on the expanded lattice
+    # and imposeP0 takes the reference positions from it at STEP0. (Expanding at STEP0 inside the
+    # run needs the LAMMPS box changed first; CHANGE_DOMAIN_BOX does that only when a restart is read.)
+    dat = os.path.join(base, "prismatic_atoms.lammps")
+    head = open(dat).read(2000).splitlines()
+    box = np.array([[float(v) for v in next(l for l in head if l.strip().endswith("%slo %shi" % (ax, ax))).split()[:2]]
+                    for ax in "xyz"]) * f
+    a = np.loadtxt(dat, skiprows=16)
+    assert len(a) == int(next(l for l in head if l.strip().endswith(" atoms")).split()[0])
+    assert np.all(a[:, 0] == np.arange(1, len(a) + 1))
+    write_data(os.path.join(out, "prismatic_atoms.lammps"), a[:, 2:5] * f, box[:, 0], box[:, 1],
+               "LAMMPS data file: prismatic loop case, expanded by %.6f for T = %g K (make_prismatic_case.py --temp)"
+               % (eps, T))
+    shutil.copy(os.path.join(base, "impose_shearstrain.py"), out)
+
+    lib = open(os.path.join(base, "lib_file.config")).read()
+    lib = re.sub(r"^# prismatic loop test A[^\n]*", lambda m: m.group(0) + ", T = %g K (eps %.6f)" % (T, eps),
+                 lib, count=1, flags=re.M)
+    n = len(re.findall(r"LANGEVIN INPUT \S+ TEMP ", lib))
+    assert n == 2, "expected two Langevin slabs"
+    lib = re.sub(r"(LANGEVIN INPUT \S+ TEMP )\S+", r"\g<1>%g" % T, lib)
+    lib = re.sub(r"(LANGEVIN[^\n]*SEED )(\d+)", lambda m: m.group(1) + str(seed + int(m.group(2))), lib)
+    nlet = len(re.findall(r"^LET\s+[XYZ](?:HI|LO)\s*=", lib, flags=re.M))
+    assert nlet == 6, "expected LET XHI..ZLO"
+    lib = re.sub(r"^(LET\s+[XYZ](?:HI|LO)\s*=\s*)(-?[0-9.eE+-]+)",
+                 lambda m: "%s%.10g" % (m.group(1), float(m.group(2)) * f), lib, flags=re.M)
+    lib = re.sub(r"^LET STEP0", "LET THERMEXP = %.6f\nLET TEMPK = %g\nLET STEP0" % (eps, T), lib, count=1, flags=re.M)
+    lib = re.sub(r"^GEOMETRY total_md ", "GEOMETRY inner    CUBE BBOX MDXLO MDXHI MDYLO MDYHI MDZLO MDZHI\n"
+                 "GEOMETRY total_md ", lib, count=1, flags=re.M)
+    lib = re.sub(r"^FILTER Fdd ", "FILTER Finner   GEOM INPUT md GEOMETRY inner\nFILTER Fdd ", lib, count=1, flags=re.M)
+    m = re.search(r"STIMULATION imposestrain[^\n]*\n", lib)
+    assert m and lib.count("GEOMETRY inner ") == 1 and lib.count("FILTER Finner ") == 1
+    lib = lib[:m.end()] + """
+#finite temperature (make_prismatic_case.py --temp): atoms start on the expanded lattice
+#(prismatic_atoms.lammps), interior atoms get velocities at 2T
+STIMULATION initvel  TEMPERATURE INPUT Finner TEMP %g SEED %d ONESHOT STEP0
+""" % (2 * T, seed) + lib[m.end():]
+    open(os.path.join(out, "lib_file.config"), "w").write(lib)
+    for fn in os.listdir(out):
+        if fn.endswith(".pbs"):
+            p = os.path.join(out, fn)
+            s = re.sub(r"^#PBS -N \S+", "#PBS -N prism_T%d" % round(T), open(p).read(), count=1, flags=re.M)
+            open(p, "w").write(s)
+    print("%s: T = %g K, eps = %.6f, LAMMPS box x %.4f..%.4f; DD mobility unchanged (0 K table)" % (
+        out, T, eps, box[0][0], box[0][1]))
     sys.exit(0)
 
 src, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
