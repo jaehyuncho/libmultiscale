@@ -32,6 +32,7 @@
 #ifndef __LIBMULTISCALE_TEMPLATE_CADD_HH__
 #define __LIBMULTISCALE_TEMPLATE_CADD_HH__
 #include <vector>
+#include <map>
 #include <string>
 #include "lib_md.hh"
 #include "lib_dd.hh"
@@ -748,6 +749,11 @@ protected:
   UInt detect_line_release;
   UInt detect_line_cross_slip;
   Real detect_cross_slip_tol;
+  UInt detect_line_ordered;          // DETECT_LINE_ORDERED
+  UInt detect_line_reslave_delay;    // DETECT_LINE_RESLAVE_DELAY (detection cycles)
+  UInt detect_line_leftover_snap; // DETECT_LINE_LEFTOVER_SNAP
+  UInt detect_line_any_b;            // DETECT_LINE_ANY_B
+  std::map<int, UInt> ordered_leftover_step;  // DD node index -> step it was released as left over
   //! pad simple shear u_z = sigma_xz/mu x (SHEAR_STRESS_XZ)
   Real shear_stress_xz;
 

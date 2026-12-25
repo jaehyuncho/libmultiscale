@@ -852,6 +852,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	Real bd[3] = {n.burgersVectorX(0), n.burgersVectorY(0), n.burgersVectorZ(0)};
 	Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
 	dist = 1e+8;
+	bool f0 = false; Real d0 = 1e+8, D0[3], n0[3], t0[3];
 	for (UInt pass = 0; pass < 2; ++pass) {
 	  bool found = false;
 	  for (UInt q = 0; q < segs.size(); ++q) {
@@ -878,10 +879,186 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	      for (UInt k = 0; k < 3; ++k) { Disp[k] = c[k]; best_n[k] = A[6+k]; hit_t[k] = l2 > 1e-12 ? ab[k]/sqrt(l2) : 0.; }
 	    }
 	  }
+	  if (found && pass == 0 && this->detect_line_any_b && dist > this->detect_line_reach) {
+	    // DETECT_LINE_ANY_B: the closest line of this b is out of reach; take the closest
+	    // line of any b (e.g. a residual centreline of a sessile/faulted core) if it is in reach
+	    f0 = true; d0 = dist;
+	    for (UInt k = 0; k < 3; ++k) { D0[k] = Disp[k]; n0[k] = best_n[k]; t0[k] = hit_t[k]; }
+	    dist = 1e+8;
+	    continue;
+	  }
+	  if (found && pass == 1 && f0 && dist > this->detect_line_reach) found = false;
 	  if (found) return pass == 0 ? 1 : 2;
+	}
+	if (f0) {
+	  dist = d0;
+	  for (UInt k = 0; k < 3; ++k) { Disp[k] = D0[k]; best_n[k] = n0[k]; hit_t[k] = t0[k]; }
+	  return 1;
 	}
 	return 0;
       };
+
+      // DETECT_LINE_ORDERED: the slaved nodes of one DD line that match the same centreline
+      // polyline get distinct targets along it, in DD order and spaced by DD arc length.
+      struct LineTarget { bool assigned = false, leftover = false; int hit = 0;
+			  Real disp[3] = {0.,0.,0.}, n[3] = {0.,0.,0.}, t[3] = {0.,0.,0.}; };
+      std::map<int, LineTarget> ordered;     // DD node index -> target
+      UInt line_released_leftover = 0, line_ordered_runs = 0, line_ordered_nodes = 0, line_reslave_held = 0, line_leftover_snapped = 0;
+      if (line_mode && this->detect_line_ordered && !segs.empty()) {
+	// polylines = maximal runs of consecutive segments sharing a row
+	std::vector<std::vector<UInt> > polys;            // row indices
+	std::vector<UInt> seg_poly(segs.size()), seg_pos(segs.size());
+	for (UInt q = 0; q < segs.size(); ++q) {
+	  if (q == 0 || segs[q] != segs[q-1]+1) polys.push_back(std::vector<UInt>(1, segs[q]));
+	  seg_poly[q] = polys.size()-1; seg_pos[q] = polys.back().size()-1;
+	  polys.back().push_back(segs[q]+1);
+	}
+	std::vector<std::vector<Real> > cum(polys.size());
+	for (UInt p = 0; p < polys.size(); ++p) {
+	  cum[p].assign(polys[p].size(), 0.);
+	  for (UInt i = 1; i < polys[p].size(); ++i) {
+	    const Real *A = &rows[polys[p][i-1]*stride], *B = &rows[polys[p][i]*stride];
+	    cum[p][i] = cum[p][i-1] + sqrt((B[0]-A[0])*(B[0]-A[0])+(B[1]-A[1])*(B[1]-A[1])+(B[2]-A[2])*(B[2]-A[2]));
+	  }
+	}
+	// closest point (same b rules and end extension as lineSearch) as (polyline, arc length)
+	auto project = [&](RefDDNode & n, const Real x[3], int & poly, Real & s, Real & dist) -> int {
+	  Real bd[3] = {n.burgersVectorX(0), n.burgersVectorY(0), n.burgersVectorZ(0)};
+	  Real lbd = sqrt(bd[0]*bd[0]+bd[1]*bd[1]+bd[2]*bd[2]);
+	  dist = 1e+8; poly = -1; s = 0.;
+	  bool f0 = false; Real d0 = 1e+8, s0 = 0.; int p0 = -1;
+	  for (UInt pass = 0; pass < 2; ++pass) {
+	    bool found = false;
+	    for (UInt q = 0; q < segs.size(); ++q) {
+	      const Real *A = &rows[segs[q]*stride], *B = &rows[(segs[q]+1)*stride];
+	      if (pass == 0 && lbd > 0.) {
+		Real lb = sqrt(A[3]*A[3]+A[4]*A[4]+A[5]*A[5]);
+		if (lb > 0. && fabs(A[3]*bd[0]+A[4]*bd[1]+A[5]*bd[2]) < 0.9*lb*lbd) continue;
+	      }
+	      Real ab[3] = {B[0]-A[0], B[1]-A[1], B[2]-A[2]};
+	      Real l2 = ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2];
+	      if (l2 < 1e-12) continue;
+	      Real t = ((x[0]-A[0])*ab[0]+(x[1]-A[1])*ab[1]+(x[2]-A[2])*ab[2])/l2;
+	      const UInt p = seg_poly[q], i = seg_pos[q];
+	      const Real ext = this->detect_line_extend/sqrt(l2);
+	      t = std::min(i+2 == polys[p].size() ? 1.0+ext : 1.0, std::max(i == 0 ? -ext : 0.0, t));
+	      Real c[3] = {A[0]+t*ab[0]-x[0], A[1]+t*ab[1]-x[1], A[2]+t*ab[2]-x[2]};
+	      Real d = sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
+	      if (d < dist) { dist = d; found = true; poly = p; s = cum[p][i] + t*sqrt(l2); }
+	    }
+	    if (found && pass == 0 && this->detect_line_any_b && dist > this->detect_line_reach) {
+	      f0 = true; d0 = dist; s0 = s; p0 = poly;     // DETECT_LINE_ANY_B, as in lineSearch
+	      dist = 1e+8;
+	      continue;
+	    }
+	    if (found && pass == 1 && f0 && dist > this->detect_line_reach) found = false;
+	    if (found) return pass == 0 ? 1 : 2;
+	  }
+	  if (f0) { dist = d0; s = s0; poly = p0; return 1; }
+	  return 0;
+	};
+	// point, tangent and normal at arc length s of polyline p (straight beyond its ends)
+	auto pointAt = [&](UInt p, Real s, Real P[3], Real T[3], Real N[3]) {
+	  const std::vector<Real> & c = cum[p];
+	  UInt i = std::upper_bound(c.begin(), c.end(), s) - c.begin();
+	  i = (i == 0) ? 0 : i-1;
+	  if (i+1 >= c.size()) i = c.size()-2;
+	  const Real *A = &rows[polys[p][i]*stride], *B = &rows[polys[p][i+1]*stride];
+	  const Real L = c[i+1]-c[i];
+	  for (UInt k = 0; k < 3; ++k) {
+	    T[k] = L > 1e-12 ? (B[k]-A[k])/L : 0.;
+	    P[k] = A[k] + (s-c[i])*T[k];
+	    N[k] = A[6+k];
+	  }
+	};
+	// slaved nodes inside the MD region, with their projection
+	struct SNode { Real x[3]; int hit, poly; Real s, dist; std::vector<int> nb; };
+	std::map<int, SNode> sn;
+	IteratorDDNodes it0 = this->domA.getContainerNodes().getIterator();
+	for (RefDDNode n = it0.getFirst(); !it0.end(); n = it0.getNext()) {
+	  if (!n.isSlave()) continue;
+	  Real x[3] = {n.position(0), n.position(1), n.position(2)};
+	  if (!(x[0] < this->md_xrange[1] && this->md_xrange[0] < x[0] && x[1] < this->md_yrange[1] &&
+		this->md_yrange[0] < x[1] && x[2] < this->md_zrange[1] && this->md_zrange[0] < x[2])) continue;
+	  SNode e;
+	  for (UInt k = 0; k < 3; ++k) e.x[k] = x[k];
+	  e.hit = project(n, x, e.poly, e.s, e.dist);
+	  for (UInt a = 0; a < n.getNbrOfNeighs(); ++a) e.nb.push_back(n.getNeighborNodeIndex(a));
+	  sn[n.getIndex()] = e;
+	}
+	// links between slaved nodes; the neighbour must be the node at that position (one DD
+	// domain: tag index = node index); junctions (more than two slaved links) stand alone
+	std::map<int, std::vector<int> > link;
+	for (auto & kv : sn) {
+	  std::vector<int> & L = link[kv.first];
+	  for (int j : kv.second.nb) if (sn.count(j)) L.push_back(j);
+	}
+	for (auto & kv : link) if (kv.second.size() > 2) {
+	  for (int j : kv.second) { auto & Lj = link[j]; Lj.erase(std::remove(Lj.begin(), Lj.end(), kv.first), Lj.end()); }
+	  kv.second.clear();
+	}
+	// ordered chains: open chains from their ends first, then closed loops
+	std::map<int, bool> seen;
+	std::vector<std::vector<int> > chains;
+	auto walk = [&](int start) {
+	  std::vector<int> ch; int prev = -1, cur = start;
+	  while (cur >= 0 && !seen[cur]) {
+	    seen[cur] = true; ch.push_back(cur);
+	    int nxt = -1;
+	    for (int j : link[cur]) if (j != prev && !seen[j]) { nxt = j; break; }
+	    prev = cur; cur = nxt;
+	  }
+	  chains.push_back(ch);
+	};
+	for (auto & kv : link) if (!seen[kv.first] && kv.second.size() <= 1) walk(kv.first);
+	for (auto & kv : link) if (!seen[kv.first]) walk(kv.first);
+	// runs of consecutive chain nodes on the same polyline, within reach
+	const Real ext = this->detect_line_extend;
+	for (auto & ch : chains) {
+	  UInt r0 = 0;
+	  while (r0 < ch.size()) {
+	    const SNode & f = sn[ch[r0]];
+	    UInt r1 = r0+1;
+	    if (f.hit > 0 && f.dist <= this->detect_line_reach)
+	      while (r1 < ch.size() && sn[ch[r1]].hit > 0 && sn[ch[r1]].poly == f.poly &&
+		     sn[ch[r1]].dist <= this->detect_line_reach) ++r1;
+	    if (f.hit > 0 && f.dist <= this->detect_line_reach) {
+	      const UInt m = r1 - r0, p = f.poly;
+	      std::vector<Real> arc(m, 0.);
+	      UInt a = 0;
+	      for (UInt i = 1; i < m; ++i) {
+		const Real *u = sn[ch[r0+i-1]].x, *v = sn[ch[r0+i]].x;
+		arc[i] = arc[i-1] + sqrt((v[0]-u[0])*(v[0]-u[0])+(v[1]-u[1])*(v[1]-u[1])+(v[2]-u[2])*(v[2]-u[2]));
+	      }
+	      for (UInt i = 1; i < m; ++i) if (sn[ch[r0+i]].dist < sn[ch[r0+a]].dist) a = i;
+	      const Real ds = sn[ch[r1-1]].s - f.s, Ldd = arc[m-1];
+	      Real dir = 1., scale = 1.;
+	      if (m > 1) {
+		if (fabs(ds) > 1.) dir = ds > 0. ? 1. : -1.;
+		else {   // collapsed onto one point: orient by the DD chord against the centreline
+		  Real P[3], T[3], N[3];
+		  pointAt(p, sn[ch[r0+a]].s, P, T, N);
+		  const Real *u = sn[ch[r0]].x, *v = sn[ch[r1-1]].x;
+		  dir = ((v[0]-u[0])*T[0]+(v[1]-u[1])*T[1]+(v[2]-u[2])*T[2]) < 0. ? -1. : 1.;
+		}
+		if (Ldd > 1. && fabs(ds) > 1.) scale = std::min(2.0, std::max(0.5, fabs(ds)/Ldd));
+		++line_ordered_runs; line_ordered_nodes += m;
+	      }
+	      for (UInt i = 0; i < m; ++i) {
+		const SNode & e = sn[ch[r0+i]];
+		LineTarget & tg = ordered[ch[r0+i]];
+		const Real s = sn[ch[r0+a]].s + dir*scale*(arc[i]-arc[a]);
+		if (s < -ext || s > cum[p].back()+ext) { tg.leftover = true; continue; }
+		Real P[3];
+		pointAt(p, s, P, tg.t, tg.n);
+		for (UInt k = 0; k < 3; ++k) tg.disp[k] = P[k] - e.x[k];
+		tg.hit = e.hit; tg.assigned = true;
+	      }
+	    }
+	    r0 = r1;
+	  }
+	}
+      }
       IteratorDDNodes nodes = this->domA.getContainerNodes().getIterator();
       for (RefDDNode nd = nodes.getFirst(); !nodes.end(); nd = nodes.getNext()){
 	
@@ -898,7 +1075,26 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	    Real saved_dist = 1e+8;
 	    if (line_mode) {
 	      Real best_n[3] = {0.,0.,0.};
-	      const int hit = lineSearch(nd, dd_node, Disp, best_n, saved_dist);
+	      int hit = 0;
+	      auto og = ordered.find(nd.getIndex());
+	      if (og != ordered.end() && og->second.leftover && this->detect_line_release &&
+		  !this->detect_line_leftover_snap) {
+		// beyond the end of the centreline its DD line is matched to: another node of the
+		// line already has the end, so let DD move this one
+		nd.releaseSlave();
+		this->ordered_leftover_step[nd.getIndex()] = current_step;
+		++line_released_leftover;
+		continue;
+	      }
+	      if (og != ordered.end() && og->second.assigned) {
+		hit = og->second.hit;
+		for (UInt k = 0; k < 3; ++k) { Disp[k] = og->second.disp[k]; best_n[k] = og->second.n[k]; hit_t[k] = og->second.t[k]; }
+		saved_dist = sqrt(Disp[0]*Disp[0]+Disp[1]*Disp[1]+Disp[2]*Disp[2]);
+	      } else {
+		// not ordered, or left over with DETECT_LINE_LEFTOVER_SNAP: own closest point
+		if (og != ordered.end() && og->second.leftover) ++line_leftover_snapped;
+		hit = lineSearch(nd, dd_node, Disp, best_n, saved_dist);
+	      }
 	      const bool found = (hit > 0);
 	      if (hit == 2) ++line_b_mismatch;
 	      if ((!found || saved_dist > this->detect_line_reach) && this->detect_line_release && !segs.empty()) {
@@ -1016,6 +1212,16 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	     (nd.getConstraint() != 7) ){
 	    // pinned nodes (constraint 7, e.g. Frank-Read source ends) keep their pin, as in init();
 	    // setSlave() would overwrite the constraint and let them drift with the MD core
+	    if (line_mode && this->detect_line_ordered) {
+	      auto lo = this->ordered_leftover_step.find(nd.getIndex());
+	      if (lo != this->ordered_leftover_step.end()) {
+		if (current_step < lo->second + this->detect_line_reslave_delay*this->detect_freq) {
+		  ++line_reslave_held;
+		  continue;
+		}
+		this->ordered_leftover_step.erase(lo);
+	      }
+	    }
 	    if (line_mode && this->detect_line_release && !segs.empty()) {
 	      Real D[3], bn[3], dist;
 	      if (lineSearch(nd, dd_node, D, bn, dist) == 0 || dist > this->detect_line_reach) {
@@ -1040,7 +1246,10 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyDetection()
 	     << "; released (no line in reach) " << line_released << ", kept free " << line_kept_free
 	     << ", released (move onto another node) " << line_released_blocked
 	     << "; cross-slip: nodes " << line_cross_slipped << " (arms " << line_arms_switched
-	     << "), not switched " << line_cross_slip_refused, DBG_MESSAGE);
+	     << "), not switched " << line_cross_slip_refused
+	     << "; ordered: runs " << line_ordered_runs << " (nodes " << line_ordered_nodes
+	     << "), released (left over) " << line_released_leftover
+	     << ", held free " << line_reslave_held << ", left over snapped " << line_leftover_snapped, DBG_MESSAGE);
       
       checkDDNodes("after moving slaved nodes onto MD cores");
       STARTTIMER("DDremesh_in_CADD3d");
@@ -3431,6 +3640,40 @@ void CADD_template<DomainDD,DomainMD,Dim>::declareParams(){
      planes of a <110> Burgers vector).
   */
   this->parseKeyword("DETECT_CROSS_SLIP_TOL", this->detect_cross_slip_tol, 0.3);
+  /* LMKEYWORD DETECT_LINE_ORDERED
+     Line mode (10-column DETECT_COMPUTE) only. 1: the slaved DD nodes of one DD line that
+     match the same centreline piece get distinct targets along it, in the order of the DD
+     line and spaced by its arc length (anchored at the best-matching node, spacing scaled by
+     the ratio of the matched centreline length to the DD length, within [0.5, 2]); nodes
+     whose target falls beyond the ends of the piece (plus DETECT_LINE_EXTEND) are released.
+     This stops several nodes from snapping onto one point, e.g. the end of a piece when the
+     MD line they belonged to has cross-slipped away. 0 (default): each node moves to its
+     own closest point.
+  */
+  this->parseKeyword("DETECT_LINE_ORDERED", this->detect_line_ordered, (UInt)0);
+  /* LMKEYWORD DETECT_LINE_LEFTOVER_SNAP
+     With DETECT_LINE_ORDERED: 1 snaps a left-over node (target beyond the ends of its
+     centreline piece) to its own closest point on the DXA lines, so every DD node inside MD
+     with a line in reach stays slaved; it is released only if no line is in reach
+     (DETECT_LINE_RELEASE) or its target lies on another node. 0 (default): left-over nodes
+     are released and held free for DETECT_LINE_RESLAVE_DELAY cycles.
+  */
+  this->parseKeyword("DETECT_LINE_LEFTOVER_SNAP", this->detect_line_leftover_snap, (UInt)0);
+  /* LMKEYWORD DETECT_LINE_RESLAVE_DELAY
+     With DETECT_LINE_ORDERED: a node released because it was left over is not slaved again
+     for this many detection cycles (default 4), so it does not flip between slaved and free.
+  */
+  this->parseKeyword("DETECT_LINE_RESLAVE_DELAY", this->detect_line_reslave_delay, (UInt)4);
+  /* LMKEYWORD DETECT_LINE_ANY_B
+     Line mode only. 1: a slaved node whose closest centreline of its own Burgers vector is
+     beyond DETECT_LINE_REACH follows the closest centreline of any Burgers vector within
+     reach instead (counted as "snapped to a line of another Burgers vector"), and a free node
+     inside the MD region is slaved again when such a line is in reach. Meant for the residual
+     centrelines of dxa_detection (rres > 0): sessile or faulted cores, e.g. stair-rod +
+     Shockley bounding a fault, whose content is not a full 1/2<110>. 0 (default): such nodes
+     are released (DETECT_LINE_RELEASE).
+  */
+  this->parseKeyword("DETECT_LINE_ANY_B", this->detect_line_any_b, (UInt)0);
   // /* LMKEYWORD NB_SLIPS
   //    Specifies the number of slip planes
   // */
