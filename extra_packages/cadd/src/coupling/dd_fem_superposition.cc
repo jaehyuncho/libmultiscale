@@ -83,7 +83,7 @@ DDFEMSuperposition(const std::string & name,
                    DomainInterface & domA, DomainInterface & domC)
   : CouplingDDContinuum<DomainDD,DomainC,Dim>(name,domA,domC),
     stress_unit(1.602176634e11), output_prefix("./ddfem"), output_freq(1), feedback(1), stress_recovery("nodal"),
-    surface_exit(1), virtual_length(1e5), coupling_freq(1), include_applied(1),
+    surface_exit(1), virtual_length(1e5), coupling_freq(1), include_applied(0),
     is_in_dd(false), is_in_fe(false), dd_root_world(0), fe_root_world(0),
     n_surf(0), n_probe(0), dd_time(0.), lambda(0.), mu(0.) {}
 
@@ -795,12 +795,14 @@ void DDFEMSuperposition<DomainDD,DomainC,Dim>::declareParams(){
   */
   this->parseKeyword("FREQ", coupling_freq, 1u);
   /* LMKEYWORD APPLIED_STRESS
-     1 (default): the uniform applied stress of the DD code (ParaDiS
-     appliedStress) is included in the traction cancelled on the free surfaces,
-     so that they are free of the applied load too; 0: only the dislocation
-     stress is corrected.
+     0 (default): only the dislocation stress is corrected (the FEM gives the
+     image forces; the free surfaces carry the traction of the DD code's uniform
+     applied stress). 1: the applied stress (ParaDiS appliedStress) is included
+     in the traction cancelled on the free surfaces, so that they are free of
+     the applied load too; only meaningful for a load the surfaces can be free
+     of, and it makes the correction field (and displacement) large otherwise.
   */
-  this->parseKeyword("APPLIED_STRESS", include_applied, 1u);
+  this->parseKeyword("APPLIED_STRESS", include_applied, 0u);
 }
 
 /* -------------------------------------------------------------------------- */

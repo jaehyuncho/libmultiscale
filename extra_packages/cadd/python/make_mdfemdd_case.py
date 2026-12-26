@@ -10,8 +10,10 @@ free face, and the two couplers of the DD-FEM superposition:
 
   * DDFEM (dd-fe): DD stress -> FEM tractions on the free face, FEM correction stress -> DD
     forces, dislocations leaving through the free face are cut there (SURFACE_EXIT),
-  * MDFEMPAD (md-fe): FEM correction displacement added to the MD pad atoms after the CADD
-    coupler sets them (same frequency as the CADD detection, UPDATE_FREQUENCY).
+  * MDFEMPAD (md-fe), only with --md-pad: FEM correction displacement added to the MD pad
+    atoms after the CADD coupler sets them (same frequency as the CADD detection,
+    UPDATE_FREQUENCY). By default the FEM is coupled to DD only (image forces on DD); MD
+    feels the surface only through the DD field on its pad.
 
 Block: x in [-LX, LX], y in [-LY, LY], z in [ZS, ZS + HEIGHT]; the face z = ZS (outward normal
 -z) is free, the face z = ZS + HEIGHT is fixed. The mesh is graded (first spacing H0 at the free
@@ -30,6 +32,7 @@ options:
   --h0/--growth/--hmax  mesh grading (default 4 / 1.15 / 80)
   --freq N        DDFEM coupling and FEM solve every N steps (default 10)
   --applied-stress 0|1  DDFEM APPLIED_STRESS (default 0: the free face carries the applied traction)
+  --md-pad        also add the MDFEMPAD coupler (FEM correction on the MD pad atoms)
   --nsteps N      default NSTEPS in run.pbs (default 5000)
   --amel PATH     AMEL with the Akantu plugin
   --env PATH      bash script that sets up the environment of that AMEL
@@ -71,6 +74,8 @@ def main():
     ap.add_argument("--hmax", type=float, default=80.0)
     ap.add_argument("--freq", type=int, default=10)
     ap.add_argument("--nsteps", type=int, default=5000)
+    ap.add_argument("--md-pad", action="store_true",
+                    help="add the MDFEMPAD coupler (FEM correction displacement on the MD pad atoms)")
     ap.add_argument("--applied-stress", type=int, default=0,
                     help="DDFEM APPLIED_STRESS: 1 = the free face is also free of the applied load "
                          "(with sigma_yz loading and a z face this removes the driving stress); "
@@ -128,10 +133,11 @@ def main():
     assert m, "no CADDTEMPLATE coupler"
     cfreq = "cfreq"
     lib = (lib[:m.end()] +
-           "# DD-FEM superposition (free surface) and FEM correction of the MD pad (MD-FEM-DD)\n"
+           "# DD-FEM superposition (free surface: image forces on DD)"
+           + (" and FEM correction of the MD pad" if a.md_pad else "") + "\n"
            "COUPLING_CODE sup dd fe DDFEM FREE_SURFACE bottom OUTPUT_PREFIX out/ddfem OUTPUT_FREQ %d "
-           "FREQ %d FEEDBACK 1 SURFACE_EXIT 1 APPLIED_STRESS %d\n"
-           "COUPLING_CODE mdfe md fe MDFEMPAD PAD_GEOMETRY pad FREQ %s\n" % (5 * a.freq, a.freq, a.applied_stress, cfreq)
+           "FREQ %d FEEDBACK 1 SURFACE_EXIT 1 APPLIED_STRESS %d\n" % (5 * a.freq, a.freq, a.applied_stress)
+           + ("COUPLING_CODE mdfe md fe MDFEMPAD PAD_GEOMETRY pad FREQ %s\n" % cfreq if a.md_pad else "")
            + lib[m.end():])
     lib = sub1(lib, r"^(DUMPER total_dd\s[^\n]*)$",
                r"\1\nDUMPER fepara PARAVIEW INPUT fe DISP PREFIX paraview/ FREQ dfreq", "DUMPER total_dd")

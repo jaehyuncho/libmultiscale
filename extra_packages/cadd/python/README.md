@@ -76,12 +76,15 @@ free surfaces.
   tractions; the FEM correction stress is fed back to the DD segment forces
   (`FEEDBACK 1`). `SURFACE_EXIT 1` cuts dislocations at the free surface: cut
   ends glide on the surface and are closed by virtual segments along the
-  outward normal. `APPLIED_STRESS 1` (default) also cancels the DD applied
-  stress on the surface. `FREQ N` couples every N steps (give the Akantu
+  outward normal. `APPLIED_STRESS 1` also cancels the DD applied stress on
+  the surface (default 0: the FEM corrects the dislocation fields only, i.e.
+  gives the image forces). `FREQ N` couples every N steps (give the Akantu
   domain `SOLVE_FREQ N`). The Akantu static domain needs `TOLERANCE 1e-12`;
   with the default 1e-3 most solves are silently skipped.
-- `MDFEMPAD` (`md fe`): adds the FEM correction displacement to the MD pad
-  atoms after the CADD coupler. Declare it after `CADDTEMPLATE` and give it
+- `MDFEMPAD` (`md fe`, optional; `make_mdfemdd_case.py --md-pad`): adds the
+  FEM correction displacement to the MD pad atoms after the CADD coupler.
+  Without it the FEM is coupled to DD only and dislocations in the MD box do
+  not feel the surface (fine while the surface is well outside the box). Declare it after `CADDTEMPLATE` and give it
   `FREQ` equal to the CADD `UPDATE_FREQUENCY`.
 - ParaDiS needs `fmEnabled = 1` with free boundaries. It also needs the
   `segExtStress` and `surfaceTopology` hooks, which are in the private

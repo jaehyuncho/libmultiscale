@@ -282,7 +282,7 @@ def main():
     ap.add_argument("--applied-tau", type=float, default=0.0,
                     help="ParaDiS applied sigma_xy resolved on the screw (Pa); > 0 pushes it toward the "
                          "surface. It loads neither the free face z = 0 nor the glide plane normal")
-    ap.add_argument("--applied-stress", type=int, default=1, help="DDFEM APPLIED_STRESS")
+    ap.add_argument("--applied-stress", type=int, default=0, help="DDFEM APPLIED_STRESS (default 0)")
     ap.add_argument("--queue", default="devel")
     ap.add_argument("--walltime", default="0:20:00")
     ap.add_argument("--ncpus", type=int, default=40)
