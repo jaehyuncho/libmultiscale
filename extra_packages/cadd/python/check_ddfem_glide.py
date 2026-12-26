@@ -62,6 +62,7 @@ def main():
         k, v = line.split()
         info[k] = float(v)
     d0, b, mu, M = info["depth"], info["b"], info["mu"], info["mobility_linear"]
+    tau = info.get("applied_tau", 0.0)   # applied resolved shear stress, > 0 toward the surface
     if M <= 0:
         print("FAIL case has no linear mobility"); sys.exit(1)
 
@@ -102,6 +103,9 @@ def main():
     print("d^2(t) slope: fitted %.5g, analytic M mu b^2/(2 pi) = %.5g  (%+.2f %%), max deviation from a line %.2e of d0^2"
           % (slope, slope_th, 100 * rel, lin))
     ok = abs(rel) < a.tol
+    if tau != 0:
+        print("applied resolved shear stress %.4g Pa toward the surface: the d^2 slope test does not apply; "
+              "references are v = M b (sigma_image(d) + tau)" % tau)
 
     # exact finite-block (2D antiplane) reference
     # make_ddfem_screw_case.py: the mesh spans y in [-ly, ly] (ly is a half width), z in [-height, 0]
@@ -112,14 +116,14 @@ def main():
     sref = lambda x: np.interp(x, dg, sg)
     # reference trajectory, RK4 from (t=0, d0) on the DD sample times
     tref = np.linspace(0, tt[-1], 4000); dref = np.empty_like(tref); dref[0] = ds[0]
-    vf = lambda x: -M * b * sref(x)
+    vf = lambda x: -M * b * (sref(x) + tau)
     for i in range(1, len(tref)):
         h = tref[i] - tref[i - 1]; x = dref[i - 1]
         k1 = vf(x); k2 = vf(x + .5 * h * k1); k3 = vf(x + .5 * h * k2); k4 = vf(x + h * k3)
         dref[i] = x + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
     # velocity ratio sample by sample (midpoints)
     vdd = -np.diff(ds) / np.diff(tt); dm = 0.5 * (ds[1:] + ds[:-1])
-    vr = vdd / (M * b * sref(dm)) - 1
+    vr = vdd / (M * b * (sref(dm) + tau)) - 1
     um = dm >= a.dmin
     print("finite block %g x %g (free sides, fixed bottom): sigma^ at d0 = %.4f x half-space image"
           % (W, H, ratio0))
@@ -142,22 +146,24 @@ def main():
         tl = np.linspace(0, tt[-1], 200)
         A = ax[0]
         A.plot(tps, ds, "o", ms=3, label="DD (middle of the line)")
-        dth = np.sqrt(np.clip(ds[0] ** 2 - slope_th * tl, 0, None))
-        A.plot(tl * 1e12, dth, "--", c="gray", label="half-space formula μb²/(4πd)")
+        if tau == 0:
+            dth = np.sqrt(np.clip(ds[0] ** 2 - slope_th * tl, 0, None))
+            A.plot(tl * 1e12, dth, "--", c="gray", label="half-space formula μb²/(4πd)")
         A.plot(tref * 1e12, dref, "-", c="k", label="exact for this %g×%g Å block" % (W, H))
         A.axhline(0, c="tab:red", lw=2); A.text(tps[0], 0.8, "free surface", color="tab:red")
         A.set_xlabel("time (ps)"); A.set_ylabel("depth d (Å)"); A.legend(fontsize=9)
         A.set_title("Screw dislocation pulled to the surface")
         A = ax[1]
         A.plot(dm, 100 * vr, "o", ms=3, label="vs exact block reference")
-        A.plot(dm, 100 * (vdd / (M * b * mu * b / (4 * math.pi * dm)) - 1), "s", ms=2.5, c="gray",
+        A.plot(dm, 100 * (vdd / (M * b * (mu * b / (4 * math.pi * dm) + tau)) - 1), "s", ms=2.5, c="gray",
                label="vs half-space formula")
         A.axhline(0, c="k", lw=1)
         A.invert_xaxis(); A.set_xlabel("depth d (Å)  (time runs to the right)")
         A.set_ylabel("DD speed error (%)")
         A.set_title("Speed error: mean %+.2f %% vs block reference" % (100 * vr[um].mean()), fontsize=10)
         A.legend(fontsize=9)
-        fig.suptitle("DD–FEM superposition with feedback, linear mobility M = %g 1/(Pa·s)" % M)
+        fig.suptitle("DD–FEM superposition with feedback, linear mobility M = %g 1/(Pa·s)" % M
+                     + ("" if tau == 0 else ", applied τ = %g MPa toward the surface" % (tau / 1e6)))
         plt.tight_layout(); plt.savefig(a.png, dpi=110)
         print("wrote", a.png)
     sys.exit(0 if ok else 1)

@@ -161,7 +161,7 @@ appliedStress = [
 0.0
 0.0
 0.0
-0.0
+{sxy}
 ]
 savecn =   0
 savecnfreq = 10000
@@ -186,7 +186,7 @@ ELAST_CODE AKANTU fe
 FILTER bottom GEOM INPUT fe GEOMETRY gbottom BASED_ON_NODES
 STIMULATION fixbottom BLOCK INPUT bottom DIR 1 1 1 ONESHOT 0
 
-COUPLING_CODE sup dd fe DDFEM FREE_SURFACE top PROBE_FILE probes.txt OUTPUT_PREFIX out/ddfem OUTPUT_FREQ {ofreq} FEEDBACK {feedback} SURFACE_EXIT {sexit}
+COUPLING_CODE sup dd fe DDFEM FREE_SURFACE top PROBE_FILE probes.txt OUTPUT_PREFIX out/ddfem OUTPUT_FREQ {ofreq} FEEDBACK {feedback} SURFACE_EXIT {sexit} APPLIED_STRESS {appst}
 
 DUMPER fepara PARAVIEW INPUT fe DISP PREFIX paraview/ FREQ {ofreq}
 endSection
@@ -279,6 +279,10 @@ def main():
     ap.add_argument("--fem-tolerance", type=float, default=1e-12,
                     help="Akantu static TOLERANCE; small so the FEM is re-solved every step "
                          "(the default 1e-3 skips solves while the traction changes slowly)")
+    ap.add_argument("--applied-tau", type=float, default=0.0,
+                    help="ParaDiS applied sigma_xy resolved on the screw (Pa); > 0 pushes it toward the "
+                         "surface. It loads neither the free face z = 0 nor the glide plane normal")
+    ap.add_argument("--applied-stress", type=int, default=1, help="DDFEM APPLIED_STRESS")
     ap.add_argument("--queue", default="devel")
     ap.add_argument("--walltime", default="0:20:00")
     ap.add_argument("--ncpus", type=int, default=40)
@@ -303,7 +307,10 @@ def main():
         f.write(PARADIS_CTRL.format(box=a.box, minseg=0.4 * seg, maxseg=1.5 * seg, mu=MU, nu=NU,
                                     fmtbl=a.fmm_table, maxdt=a.maxdt,
                                     mob_lin=a.mobility_linear if a.mobility_linear else 0.0,
-                                    mobfile=0 if a.mobility_linear else 1))
+                                    mobfile=0 if a.mobility_linear else 1,
+                                    # line along +x with b = +b x: PK force f_z = -b sigma_xy per length,
+                                    # so sigma_xy = -tau sign(b) pushes the screw up toward the surface
+                                    sxy=-a.applied_tau * math.copysign(1.0, a.b)))
 
     E = 2 * MU * (1 + NU) / EV_A3
     with open(os.path.join(a.out, "material.dat"), "w") as f:
@@ -315,7 +322,7 @@ def main():
                                 xlo=-a.lx, xhi=a.lx, ylo=-a.ly, yhi=a.ly, zlo=-a.height,
                                 box=a.box, mob=a.mob, dt=a.dt, ofreq=a.output_freq,
                                 feedback=a.feedback, fem_tol=a.fem_tolerance,
-                                sexit=a.surface_exit))
+                                sexit=a.surface_exit, appst=a.applied_stress))
 
     # probes: vertical line above/below the dislocation, horizontal line at its depth,
     # and a line just below the surface; all at x = 0 (mid-length)
@@ -339,9 +346,9 @@ def main():
 
     with open(os.path.join(a.out, "case_info.txt"), "w") as f:
         f.write("depth %g\nb %g\nmu %g\nnu %g\nlx %g\nly %g\nheight %g\nh0 %g\ngrowth %g\n"
-                "nodes %d\nhex %d\ndd_nodes %d\nmobility_linear %g\nfree %d\nxdd %g\n"
+                "nodes %d\nhex %d\ndd_nodes %d\nmobility_linear %g\nfree %d\nxdd %g\napplied_tau %g\n"
                 % (a.depth, a.b, MU, NU, a.lx, a.ly, a.height, a.h0, a.growth, nnode, nhex, nddn,
-                   a.mobility_linear, int(a.free), a.xdd))
+                   a.mobility_linear, int(a.free), a.xdd, a.applied_tau))
     print("%s: mesh %d nodes, %d hex (%d x %d x %d); DD line %d nodes; image stress at the line "
           "mu b/(4 pi d) = %.4g Pa" % (a.out, nnode, nhex, len(xs) - 1, len(ys) - 1, len(zs) - 1,
                                       nddn, MU * a.b / (4 * math.pi * a.depth)))

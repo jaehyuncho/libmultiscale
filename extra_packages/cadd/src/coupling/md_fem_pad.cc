@@ -46,7 +46,8 @@ MDFEMPadCorrection<DomainA,DomainC,Dim>::MDFEMPadCorrection(const std::string & 
                                                           DomainInterface & domA,
                                                           DomainInterface & domC)
   : CouplingAtomicContinuum<DomainA,DomainC,Dim>(name, domA, domC),
-    freq(1), md_root_world(0), fe_root_world(0), last_applied(0), n_outside(0) {}
+    freq(1), md_root_world(0), fe_root_world(0), last_applied(0), n_outside(0),
+    init_interior(1), interior_done(false) {}
 
 template <typename DomainA, typename DomainC, UInt Dim>
 MDFEMPadCorrection<DomainA,DomainC,Dim>::~MDFEMPadCorrection(){}
@@ -180,13 +181,16 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::coupling(CouplingStage stage){
   Communicator & comm = Communicator::getCommunicator();
 
   if (this->is_in_atomic){
-    // reference positions of this rank's pad atoms, in iteration order
+    // reference positions of this rank's pad atoms, in iteration order; on the first
+    // application with INIT_INTERIOR 1, of all MD atoms (the interior atoms then start in
+    // the corrected field instead of meeting a jump at the pad)
     Geometry * pad = GeometryManager::getManager().getGeometry(pad_geom);
+    const bool all_atoms = init_interior && !interior_done;
     std::vector<Real> x0;
     typename DomainA::IteratorAtoms it = this->domA.getContainer().getIterator();
     for (typename DomainA::RefAtom at = it.getFirst(); !it.end(); at = it.getNext()){
       Real p[3] = {at.position0(0), at.position0(1), at.position0(2)};
-      if (!pad->contains(p[0], p[1], p[2])) continue;
+      if (!all_atoms && !pad->contains(p[0], p[1], p[2])) continue;
       x0.insert(x0.end(), p, p+3);
     }
     MPI_Comm c = comm.getMpiGroup(this->comm_group_atomic);
@@ -215,16 +219,19 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::coupling(CouplingStage stage){
     typename DomainA::IteratorAtoms it2 = this->domA.getContainer().getIterator();
     for (typename DomainA::RefAtom at = it2.getFirst(); !it2.end(); at = it2.getNext()){
       Real p[3] = {at.position0(0), at.position0(1), at.position0(2)};
-      if (!pad->contains(p[0], p[1], p[2])) continue;
+      if (!all_atoms && !pad->contains(p[0], p[1], p[2])) continue;
       for (UInt i = 0; i < 3; ++i)
         if (std::isfinite(u[3*k+i])) at.position(i) += u[3*k+i];
       ++k;
     }
     last_applied = n/3;
+    interior_done = true;
   }
 
   if (this->is_in_continuum){
     int tot = 0;
+    const bool first_fe = init_interior && !interior_done;
+    interior_done = true;
     MPI_Recv(&tot, 1, MPI_INT, md_root_world, TAG_PAD_N, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
     if (tot){
       std::vector<Real> x(tot), u(tot);
@@ -236,7 +243,7 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::coupling(CouplingStage stage){
       }
       MPI_Send(&u[0], tot, MPI_DOUBLE, md_root_world, TAG_PAD_U, MPI_COMM_WORLD);
       DUMP("MDFEMPAD step " << current_step << ": FEM correction displacement on " << tot/3
-           << " pad atoms, max |u^_i| " << umax << ", " << nout << " outside the FEM mesh",
+           << (first_fe ? " MD atoms (all, INIT_INTERIOR)," : " pad atoms,") << " max |u^_i| " << umax << ", " << nout << " outside the FEM mesh",
            DBG_MESSAGE);
     }
   }
@@ -264,6 +271,13 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::declareParams(){
      Apply the correction every FREQ steps (default 1; use the CADD detection frequency)
   */
   this->parseKeyword("FREQ", freq, 1u);
+  /* LMKEYWORD INIT_INTERIOR
+     1 (default): on the first application the correction displacement is added to
+     all MD atoms, not only to the pad, so that the MD box starts in the corrected
+     field (with a large correction, e.g. DDFEM APPLIED_STRESS 1, the pad would
+     otherwise jump with respect to the interior); 0: pad atoms only
+  */
+  this->parseKeyword("INIT_INTERIOR", init_interior, 1u);
 }
 
 /* -------------------------------------------------------------------------- */

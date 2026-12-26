@@ -69,6 +69,8 @@ protected:
 
   int md_root_world, fe_root_world;
   UInt last_applied, n_outside;
+  UInt init_interior;     // INIT_INTERIOR
+  bool interior_done;
   //! locator
   Real bin_lo[3], bin_h[3];
   UInt bin_n[3];
