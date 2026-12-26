@@ -43,7 +43,9 @@ __BEGIN_LIBMULTISCALE__
  *  - COUPLING_STEP2: correction stress sigma^ evaluated at probe points, at
  *    the DD nodes and at the surface points (traction-free check), written to
  *    text files.
- * Stage 2a: sigma^ is not yet fed back to the DD forces (needs a ParaDiS hook).
+ *  - FEEDBACK 1: sigma^ at the DD nodes is sent back to the DD code, where each
+ *    segment feels the PK force of the mean of its two nodal values from the
+ *    next DD step on (ParaDiS home->segExtStress hook).
  * Restrictions: one FEM processor, DD on any number of processors, linear
  * isotropic elastic material, convex body (normals oriented away from the mesh
  * centre), DD with free (non-periodic) boundaries.
@@ -70,12 +72,26 @@ protected:
   bool locate(const Real * x, UInt & type, UInt & elem);
   //! FEM side: correction stress at x (Pa, order xx yy zz yz xz xy)
   bool correctionStress(const Real * x, Real * sig);
+  //! FEM side: stress (Pa) from the displacement gradient of element el at x
+  void elementStress(UInt type, UInt el, const Real * x, Real * sig);
+  //! FEM side: start a new step of nodal stress recovery (clears the caches)
+  void recoverNodalStress();
+  //! FEM side: recovered stress at mesh node n (volume-weighted mean of the
+  //! centre stresses of the elements around it), computed on demand, cached per step
+  const Real * nodalStress(UInt n);
+  //! FEM side: centre stress of locator element k, cached per step
+  const Real * centreStress(UInt k);
   //! FEM side: apply t^ = -sigma~ . n on the free surface
   void applyTraction();
   //! FEM side: evaluate sigma^ and write the output files
   void evaluateAndDump();
-  //! DD side: gather DD node positions on the DD root
-  void gatherDDNodes(std::vector<Real> & pos);
+  //! DD side: gather DD node tags, positions and forces on the DD root
+  void gatherDDNodes(std::vector<int> & tags, std::vector<Real> & pos,
+                     std::vector<Real> & force);
+  //! FEM side: free surface as planes (10 values: n, c, lo, hi)
+  void buildPlanes();
+  //! DD side: write the DD segments of the current step (DD root)
+  void dumpDDSegments();
   //! read probe points file (x y z per line)
   void readProbes();
 
@@ -85,6 +101,13 @@ protected:
   std::string probe_file;       // PROBE_FILE
   std::string output_prefix;    // OUTPUT_PREFIX
   UInt output_freq;             // OUTPUT_FREQ
+  UInt feedback;                // FEEDBACK
+  std::string stress_recovery;  // STRESS_RECOVERY: nodal (default) or element
+  UInt surface_exit;            // SURFACE_EXIT
+  Real virtual_length;          // VIRTUAL_LENGTH
+  UInt coupling_freq;           // FREQ
+  //! free-surface planes, 10 values each
+  std::vector<Real> planes;
 
   // --- state
   bool is_in_dd, is_in_fe;
@@ -103,8 +126,21 @@ protected:
   std::vector<UInt> nq_by_type;
   //! previous coupler contribution to the FEM force vector
   std::vector<Real> f_prev;
-  //! DD node positions received from DD root at the current step
-  std::vector<Real> dd_nodes;
+  //! DD node tags, positions and forces received from DD root at the current step
+  std::vector<int> dd_tags;
+  std::vector<Real> dd_nodes, dd_forces;
+  //! DD simulated time of the current step
+  Real dd_time;
+  //! correction stress (Pa) at the DD nodes
+  std::vector<Real> dd_node_stress;
+  //! recovered stress (Pa) at the FEM nodes, 6 per node, and its per-step cache flags
+  std::vector<Real> nodal_stress;
+  std::vector<char> nodal_done;
+  //! centre stress (Pa) of locator elements, cache flags, weights (bbox volume)
+  std::vector<Real> centre_stress, centre_weight;
+  std::vector<char> centre_done;
+  //! node -> locator elements (CSR)
+  std::vector<UInt> n2e_start, n2e;
   //! elastic constants of the FEM material (FEM unit)
   Real lambda, mu;
   //! locator: uniform bins over the mesh bounding box

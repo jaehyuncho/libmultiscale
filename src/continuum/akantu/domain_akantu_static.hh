@@ -75,6 +75,7 @@ protected:
   bool nonlinear;
   Real tolerance;
   UInt max_iter;
+  UInt solve_freq;
   Real mass_sum;
 private:
   bool first_solve;

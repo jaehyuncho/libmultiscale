@@ -87,7 +87,7 @@ def write_mesh(path, xs, ys, zs):
     return nx * ny * nz, nhex
 
 
-def write_paradis_data(path, depth, xdd, nseg, b, box):
+def write_paradis_data(path, depth, xdd, nseg, b, box, free=False):
     xs = np.linspace(-xdd, xdd, nseg + 1)
     n = len(xs)
     out = ["dataFileVersion =   4", "numFileSegments =   1",
@@ -104,7 +104,8 @@ def write_paradis_data(path, depth, xdd, nseg, b, box):
             nbrs.append((i - 1, -b))
         if i < n - 1:
             nbrs.append((i + 1, b))
-        out.append("\t 0,%d %.10f %.10f %.10f %d 7" % (i, x, 0.0, -depth, len(nbrs)))
+        pinned = (not free) or i == 0 or i == n - 1
+        out.append("\t 0,%d %.10f %.10f %.10f %d %d" % (i, x, 0.0, -depth, len(nbrs), 7 if pinned else 0))
         for j, bb in nbrs:
             out.append("\t\t 0,%d %.10f 0.0 0.0" % (j, bb))
             out.append("\t\t\t 0.0000000000 1.0000000000 0.0000000000")
@@ -134,16 +135,17 @@ fmMPOrder  = 4
 fmTaylorOrder = 2
 fmCorrectionTbl = {fmtbl}
 maxstep =   100
+maxDT = {maxdt}
 remeshRule =   2
 minSeg = {minseg}
 maxSeg = {maxseg}
 DLBfreq = 300
 timestepIntegrator = "trapezoidtimestep"
-MobScrew = 0.0
-MobEdge =  0.0
+MobScrew = {mob_lin}
+MobEdge =  {mob_lin}
 MobClimb = 0.0
 mobilityLaw =   "FCC_0"
-mobilityFile = 1
+mobilityFile = {mobfile}
 enforceGlidePlanes = 1.0
 enableCrossSlip = 0.0
 burgMag =   2.85105454174e-10
@@ -184,9 +186,9 @@ ELAST_CODE AKANTU fe
 FILTER bottom GEOM INPUT fe GEOMETRY gbottom BASED_ON_NODES
 STIMULATION fixbottom BLOCK INPUT bottom DIR 1 1 1 ONESHOT 0
 
-COUPLING_CODE sup dd fe DDFEM FREE_SURFACE top PROBE_FILE probes.txt OUTPUT_PREFIX out/ddfem OUTPUT_FREQ 1
+COUPLING_CODE sup dd fe DDFEM FREE_SURFACE top PROBE_FILE probes.txt OUTPUT_PREFIX out/ddfem OUTPUT_FREQ {ofreq} FEEDBACK {feedback} SURFACE_EXIT {sexit}
 
-DUMPER fepara PARAVIEW INPUT fe DISP PREFIX paraview/ FREQ 1
+DUMPER fepara PARAVIEW INPUT fe DISP PREFIX paraview/ FREQ {ofreq}
 endSection
 
 Section Geometries MetalUnits
@@ -198,6 +200,8 @@ endSection
 
 Section AKANTU:fe MetalUnits
 IS_STATIC
+TOLERANCE {fem_tol}
+MAX_ITER 1
 DOMAIN_GEOMETRY febox
 MESH_FILENAME mesh.msh
 MATERIAL_FILENAME material.dat
@@ -209,7 +213,7 @@ NUMDLBSTEPS 0
 CONTROLFILE paradis.ctrl
 DATAFILE screw.data
 MOBILITYFILE {mob}
-TIMESTEP 1e-7
+TIMESTEP {dt}
 DOMAIN_GEOMETRY ddtot
 BOUNDARY
 endSection
@@ -236,7 +240,7 @@ cd $PBS_O_WORKDIR
 [ -n "$LM_ENV_SCRIPT" ] && source "$LM_ENV_SCRIPT"
 export DDPROC=1
 export OMPI_MCA_btl="^openib"
-NSTEPS=${{NSTEPS:-3}}
+NSTEPS=${{NSTEPS:-{nsteps}}}
 date > started.txt
 mpirun -np 2 "$LM_FEM_AMEL" lib_file.config $NSTEPS > run_$NSTEPS.log 2>&1
 echo "exit=$? $(date)" > finished.txt
@@ -261,6 +265,20 @@ def main():
     ap.add_argument("--mob", default="../mobility_law/al_ercolessi/mobility_Ercolessi.mob")
     ap.add_argument("--fmm-table", default="fmm_tbl/fmCorrTbl42_10000b.tbl.ercolessi",
                     help="ParaDiS FMM correction table (free boundaries need FMM); must match box, mu, nu")
+    ap.add_argument("--free", action="store_true",
+                    help="DD line free to glide (only its two end nodes pinned); default all pinned")
+    ap.add_argument("--mobility-linear", type=float, default=0.0,
+                    help="constant mobility (1/(Pa s)) with FCC_0 and mobilityFile = 0; default: tables (--mob)")
+    ap.add_argument("--dt", type=float, default=1e-7, help="LM/ParaDiS TIMESTEP (ParaDiS timeMax per LM step)")
+    ap.add_argument("--maxdt", type=float, default=1e-7, help="ParaDiS maxDT")
+    ap.add_argument("--nsteps", type=int, default=3, help="default NSTEPS in run.pbs")
+    ap.add_argument("--output-freq", type=int, default=1)
+    ap.add_argument("--feedback", type=int, default=1, help="DDFEM FEEDBACK (1: sigma^ added to DD forces)")
+    ap.add_argument("--surface-exit", type=int, default=1,
+                    help="DDFEM SURFACE_EXIT (1: dislocations are cut at the free surface)")
+    ap.add_argument("--fem-tolerance", type=float, default=1e-12,
+                    help="Akantu static TOLERANCE; small so the FEM is re-solved every step "
+                         "(the default 1e-3 skips solves while the traction changes slowly)")
     ap.add_argument("--queue", default="devel")
     ap.add_argument("--walltime", default="0:20:00")
     ap.add_argument("--ncpus", type=int, default=40)
@@ -279,10 +297,13 @@ def main():
     nnode, nhex = write_mesh(os.path.join(a.out, "mesh.msh"), xs, ys, zs)
 
     seg = 2 * a.xdd / a.nseg
-    nddn = write_paradis_data(os.path.join(a.out, "screw.data"), a.depth, a.xdd, a.nseg, a.b, a.box)
+    nddn = write_paradis_data(os.path.join(a.out, "screw.data"), a.depth, a.xdd, a.nseg, a.b, a.box,
+                              free=a.free)
     with open(os.path.join(a.out, "paradis.ctrl"), "w") as f:
         f.write(PARADIS_CTRL.format(box=a.box, minseg=0.4 * seg, maxseg=1.5 * seg, mu=MU, nu=NU,
-                                    fmtbl=a.fmm_table))
+                                    fmtbl=a.fmm_table, maxdt=a.maxdt,
+                                    mob_lin=a.mobility_linear if a.mobility_linear else 0.0,
+                                    mobfile=0 if a.mobility_linear else 1))
 
     E = 2 * MU * (1 + NU) / EV_A3
     with open(os.path.join(a.out, "material.dat"), "w") as f:
@@ -292,7 +313,9 @@ def main():
     with open(os.path.join(a.out, "lib_file.config"), "w") as f:
         f.write(LIB_FILE.format(depth=a.depth, zb0=-a.height - 0.1 * dz, zb1=-a.height + 0.1 * dz,
                                 xlo=-a.lx, xhi=a.lx, ylo=-a.ly, yhi=a.ly, zlo=-a.height,
-                                box=a.box, mob=a.mob))
+                                box=a.box, mob=a.mob, dt=a.dt, ofreq=a.output_freq,
+                                feedback=a.feedback, fem_tol=a.fem_tolerance,
+                                sexit=a.surface_exit))
 
     # probes: vertical line above/below the dislocation, horizontal line at its depth,
     # and a line just below the surface; all at x = 0 (mid-length)
@@ -310,13 +333,15 @@ def main():
 
     with open(os.path.join(a.out, "run.pbs"), "w") as f:
         f.write(PBS.format(depth=a.depth, queue=a.queue, walltime=a.walltime, ncpus=a.ncpus,
+                           nsteps=a.nsteps,
                            model=(":model=" + a.pbs_model) if a.pbs_model else "",
                            group=("#PBS -W group_list=%s\n" % a.pbs_group) if a.pbs_group else ""))
 
     with open(os.path.join(a.out, "case_info.txt"), "w") as f:
         f.write("depth %g\nb %g\nmu %g\nnu %g\nlx %g\nly %g\nheight %g\nh0 %g\ngrowth %g\n"
-                "nodes %d\nhex %d\ndd_nodes %d\n" % (a.depth, a.b, MU, NU, a.lx, a.ly, a.height,
-                                                     a.h0, a.growth, nnode, nhex, nddn))
+                "nodes %d\nhex %d\ndd_nodes %d\nmobility_linear %g\nfree %d\nxdd %g\n"
+                % (a.depth, a.b, MU, NU, a.lx, a.ly, a.height, a.h0, a.growth, nnode, nhex, nddn,
+                   a.mobility_linear, int(a.free), a.xdd))
     print("%s: mesh %d nodes, %d hex (%d x %d x %d); DD line %d nodes; image stress at the line "
           "mu b/(4 pi d) = %.4g Pa" % (a.out, nnode, nhex, len(xs) - 1, len(ys) - 1, len(zs) - 1,
                                       nddn, MU * a.b / (4 * math.pi * a.depth)))

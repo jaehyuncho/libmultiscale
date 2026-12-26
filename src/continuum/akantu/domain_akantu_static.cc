@@ -56,7 +56,7 @@ DomainAkantuStatic<Dim>::~DomainAkantuStatic(){
 /* -------------------------------------------------------------------------- */
 template <UInt Dim>
 DomainAkantuStatic<Dim>::DomainAkantuStatic(DomainID ID,CommGroup GID):
-  DomainAkantu<Dim>(ID,GID), first_solve(true)
+  DomainAkantu<Dim>(ID,GID), solve_freq(1), first_solve(true)
 {}
 
 
@@ -117,6 +117,10 @@ void DomainAkantuStatic<Dim>::performStep1(){
 /* -------------------------------------------------------------------------- */
 template <UInt Dim>
 void  DomainAkantuStatic<Dim>::performStep2(){
+  if (solve_freq > 1 && current_step % solve_freq != 0 && !this->first_solve) {
+    this->mesh_container.incRelease();
+    return;
+  }
   Real error = 0, initial_error = 0;
   UInt niter = 0;
   if (!LMsolveStep(this->tolerance, this->max_iter, error, initial_error, niter)) {
@@ -215,7 +219,7 @@ bool DomainAkantuStatic<Dim>::LMsolveStep(Real tol, UInt max_iteration, Real & e
   } while (!converged && niter < max_iteration);
 
 
-  if (!converged || current_step ==1) {
+  if (!converged) {
     this->model->getGlobalJacobianMatrix().saveMatrix("matrix_at_failure.mtx");
   }
   return converged;
@@ -260,6 +264,12 @@ void DomainAkantuStatic<Dim>::declareParams(){
      be enough
   */
   this->parseKeyword("MAX_ITER", this->max_iter, 1u);
+  /* LMKEYWORD SOLVE_FREQ
+     solve only every SOLVE_FREQ steps (default 1); in between the solution is
+     kept. Use with couplers that change the loads at the same frequency
+     (e.g. DDFEM FREQ).
+  */
+  this->parseKeyword("SOLVE_FREQ", this->solve_freq, 1u);
 
 }
 

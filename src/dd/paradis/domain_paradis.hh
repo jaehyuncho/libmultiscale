@@ -98,6 +98,13 @@ public:
   //! compute displacement field for a position with a given segment
   void computeStresses(std::vector<Real> & positions,
                        std::vector<Real> & stresses);
+  Real getDDTime(){ return this->paradis_ptr ? this->paradis_ptr->param->timeNow : 0.; }
+  void getNodalData(std::vector<int> & tags, std::vector<Real> & positions,
+                    std::vector<Real> & forces);
+  void setNodalExternalStress(const std::vector<int> & tags,
+                              const std::vector<Real> & stresses);
+  void setFreeSurfaces(const std::vector<Real> & planes, Real virtual_length);
+  void getSegmentData(std::vector<Real> & segs);
   void computeBarnett(Real *A, Real *B, Real *C, Real *burg, 
 		      Real *dispPointU, Real *dispPointX, Real pois);
 

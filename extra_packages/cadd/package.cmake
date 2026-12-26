@@ -75,9 +75,13 @@ if(LIBMULTISCALE_AKANTU_PLUGIN)
   list(APPEND LIBMULTISCALE_COUPLER_HDRS_LIST_CADD coupling/dd_fem_superposition.hh)
   list(APPEND LIBMULTISCALE_CADD_FILES
     coupling/dd_fem_superposition.hh
-    coupling/dd_fem_superposition.cc)
+    coupling/dd_fem_superposition.cc
+    coupling/md_fem_pad.hh
+    coupling/md_fem_pad.cc)
+  list(APPEND LIBMULTISCALE_COUPLER_HDRS_LIST_CADD coupling/md_fem_pad.hh)
   list(APPEND LIBMULTISCALE_COUPLER_LIST_CADD
-    "((DDFEMSuperposition,DDFEM,DDTYPE,CONTINUUMTYPE))")
+    "((DDFEMSuperposition,DDFEM,DDTYPE,CONTINUUMTYPE))"
+    "((MDFEMPadCorrection,MDFEMPAD,ATOMTYPE,CONTINUUMTYPE))")
 endif()
 
 set(LIBMULTISCALE_FILTER_LIST_CADD

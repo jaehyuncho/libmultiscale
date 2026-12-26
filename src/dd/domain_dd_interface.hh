@@ -83,6 +83,41 @@ public:
     LM_TOIMPLEMENT;
   }
 
+  //! simulated time of the DD code (its own unit; ParaDiS: seconds)
+  virtual Real getDDTime(){ return 0.; }
+
+  /*! nodes owned by this rank: tags (2 ints per node: domain, index),
+      positions (3 per node) and nodal forces (3 per node, DD code units) */
+  virtual void getNodalData(std::vector<int> & tags, std::vector<Real> & positions,
+                            std::vector<Real> & forces){
+    LM_TOIMPLEMENT;
+  }
+
+  /*! external stress at DD nodes (tags as in getNodalData, 6 stresses per
+      node xx yy zz yz xz xy in the DD stress unit; NaN = none). Each segment
+      then feels the PK force of the mean stress of its two nodes. */
+  virtual void setNodalExternalStress(const std::vector<int> & tags,
+                                      const std::vector<Real> & stresses){
+    LM_TOIMPLEMENT;
+  }
+
+  /*! free surfaces of a coupled continuum: planes, 10 values each
+      (outward normal n(3), offset c = n.x on the plane, extent lo(3), hi(3)).
+      Dislocations crossing a plane are cut at it: the outside part is removed,
+      the cut ends become surface nodes that glide on the plane, and each
+      surface node is closed by a straight virtual segment of length
+      virtual_length along n (included in computeStresses and in the
+      external stress felt by the DD segments). */
+  virtual void setFreeSurfaces(const std::vector<Real> & planes, Real virtual_length){
+    LM_TOIMPLEMENT;
+  }
+
+  /*! segments owned by this rank: 10 values each (x1(3), x2(3), b(3),
+      kind: 0 real, 1 real with a surface node, 2 virtual) */
+  virtual void getSegmentData(std::vector<Real> & segs){
+    LM_TOIMPLEMENT;
+  }
+
   //! compute displacement field for a position with a given segment
   virtual void computeBarnett(Real *A, Real *B, Real *C, Real *burg, 
 			      Real *dispPointU, Real *dispPointX, Real pois){

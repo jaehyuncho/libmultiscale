@@ -1411,7 +1411,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       // evaluate total number of points
       UInt num_dd_pts0_global = 0;
       MPI_Reduce(&num_dd_pts0_local, &num_dd_pts0_global, 1, MPI_INT, MPI_SUM,
-      		 Communicator::getCommunicator().realRank(0,this->comm_group_dd), 
+      		 0, // root = rank 0 of the DD group communicator (not its world rank)
       		 Communicator::getCommunicator().getMpiGroup(this->comm_group_dd)); 
 
       // declare data array for (unclosed) total dd points only at 0 processor
@@ -1433,7 +1433,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       int local_length = num_dd_pts0_local*local_data_length;
       MPI_Gather(&local_length,          1, MPI_INT,
       		 num_dd_pts0_local_list, 1, MPI_INT,
-      		 Communicator::getCommunicator().realRank(0,this->comm_group_dd), 
+      		 0, // root = rank 0 of the DD group communicator
       		 Communicator::getCommunicator().getMpiGroup(this->comm_group_dd));
       
 
@@ -1463,7 +1463,7 @@ void CADD_template<DomainDD,DomainMD,Dim>::applyTemplateToPad()
       		  num_dd_pts0_local_list, // number of length list
       		  lengths_dd_points_local,// starting number list
       		  MPI_DOUBLE,
-      		  Communicator::getCommunicator().realRank(0,this->comm_group_dd),
+      		  0, // root = rank 0 of the DD group communicator
       		  Communicator::getCommunicator().getMpiGroup(this->comm_group_dd));
 
       if(my_rank_in_DD == 0){   

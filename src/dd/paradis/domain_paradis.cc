@@ -44,6 +44,10 @@
 /* -------------------------------------------------------------------------- */
 #include "lm_common.hh"
 #include <iostream> 
+#include <map>
+#include <algorithm>
+#include <vector>
+#include <cmath>
 #define PARALLEL
 #include "domain_paradis.hh"
 #include "stdio.h"
@@ -77,6 +81,18 @@ extern "C" {
                       real8 a, real8 MU, real8 NU, real8 *stress);
   Node_t *GetNeighborNode(Home_t *home, Node_t *node, int n);
   int OrderNodes(const void *a, const void *b);
+  Node_t *GetNewNativeNode(Home_t *home);
+  void FreeNodeArms(Node_t *node);
+  void AssignNodeToCell(Home_t *home, Node_t *node);
+  void MarkNodeForceObsolete(Home_t *home, Node_t *node);
+  void RemoveNode(Home_t *home, Node_t *node, int Log);
+  int ChangeConnection(Home_t *home, Node_t *node1, Tag_t *tag2, Tag_t *tag3, int Log);
+  void ChangeArmBurg(Home_t *home, Node_t *node1, Tag_t *tag2,
+                     real8 bx, real8 by, real8 bz, real8 nx, real8 ny, real8 nz,
+                     int Log, real8 del_seg_factor);
+  void InsertArm(Home_t *home, Node_t *nodeA, Tag_t *nodeBtag,
+                 real8 bx, real8 by, real8 bz, real8 nx, real8 ny, real8 nz,
+                 int slip, int Log);
 #  ifdef FPES_ON
 #    include <fpcontrol.h>
 #  endif
@@ -163,6 +179,197 @@ void DomainPARADIS::computeDisplacements(std::vector<Real> & positions,
    smaller tag. Free boundaries assumed (no periodic images). Output per point:
    xx yy zz yz xz xy in Pa (ParaDiS shearModulus unit). Collective over the DD
    group. */
+/* Free surfaces of a coupled continuum (DD-FEM): planes, virtual segments and
+   the topology callback home->surfaceTopology. One ParaDiS instance per
+   process, so file-level state is enough. */
+namespace {
+  struct LMFreePlane { Real n[3], c, lo[3], hi[3]; };
+  std::vector<LMFreePlane> lm_free_planes;
+  Real lm_virtual_length = 1e5;
+  const int LM_SURFACE_NODE = 1;   // ParaDiS Node.h SURFACE_NODE
+  const int LM_PINNED_NODE = 7;    // ParaDiS Node.h PINNED_NODE
+  UInt lm_n_cut = 0, lm_n_removed_seg = 0, lm_n_removed_node = 0;
+
+  Real lm_dist(const LMFreePlane & p, const Real *x){
+    return p.n[0]*x[0] + p.n[1]*x[1] + p.n[2]*x[2] - p.c;
+  }
+  //! is the projection of x on plane p inside its extent (tangential coordinates)
+  bool lm_in_extent(const LMFreePlane & p, const Real *x, Real margin){
+    for (UInt i = 0; i < 3; ++i){
+      if (std::fabs(p.n[i]) > 0.5) continue;
+      if (x[i] < p.lo[i]-margin || x[i] > p.hi[i]+margin) return false;
+    }
+    return true;
+  }
+  //! index of a plane that x is outside of (beyond tol), -1 if none
+  int lm_outside(const Real *x, Real tol){
+    for (UInt k = 0; k < lm_free_planes.size(); ++k)
+      if (lm_dist(lm_free_planes[k], x) > tol && lm_in_extent(lm_free_planes[k], x, tol))
+        return k;
+    return -1;
+  }
+  //! nearest plane (within extent) of a surface node
+  int lm_nearest(const Real *x){
+    int best = -1; Real bd = 1e300;
+    for (UInt k = 0; k < lm_free_planes.size(); ++k){
+      if (!lm_in_extent(lm_free_planes[k], x, 1.)) continue;
+      Real d = std::fabs(lm_dist(lm_free_planes[k], x));
+      if (d < bd){ bd = d; best = k; }
+    }
+    return best;
+  }
+  void lm_pos(Node_t *n, Real *x){ x[0] = n->x; x[1] = n->y; x[2] = n->z; }
+
+  //! virtual segments: x1 (surface node), x2 = x1 + L n, b(x1->x2)
+  void lm_virtual_segments(Home_t *home, std::vector<Real> & vs){
+    vs.clear();
+    if (lm_free_planes.empty()) return;
+    for (int i = 0; i < home->newNodeKeyPtr; ++i){
+      Node_t *s = home->nodeKeys[i];
+      if (s == NULL || s->constraint != LM_SURFACE_NODE || s->numNbrs == 0) continue;
+      Real x[3]; lm_pos(s, x);
+      int k = lm_nearest(x);
+      if (k < 0) continue;
+      Real b[3] = {0,0,0};
+      for (int a = 0; a < s->numNbrs; ++a){
+        b[0] += s->burgX[a]; b[1] += s->burgY[a]; b[2] += s->burgZ[a];
+      }
+      if (b[0]*b[0]+b[1]*b[1]+b[2]*b[2] < 1e-20) continue;
+      const LMFreePlane & p = lm_free_planes[k];
+      for (UInt c = 0; c < 3; ++c) vs.push_back(x[c]);
+      for (UInt c = 0; c < 3; ++c) vs.push_back(x[c] + lm_virtual_length*p.n[c]);
+      // flux conservation at the surface node: b(s->virtual) = -sum b(s->arms)
+      for (UInt c = 0; c < 3; ++c) vs.push_back(-b[c]);
+    }
+  }
+  //! stress (3x3, Pa) of the virtual segments at x
+  void lm_virtual_stress(Home_t *home, const std::vector<Real> & vs, const Real *x, real8 sig[3][3]){
+    Param_t *param = home->param;
+    real8 st[6];
+    for (UInt i = 0; i < 3; ++i) for (UInt j = 0; j < 3; ++j) sig[i][j] = 0.;
+    for (UInt v = 0; v < vs.size()/9; ++v){
+      const Real *q = &vs[9*v];
+      StressDueToSeg(x[0], x[1], x[2], q[0], q[1], q[2], q[3], q[4], q[5],
+                     q[6], q[7], q[8], param->rc, param->shearModulus, param->pois, st);
+      sig[0][0] += st[0]; sig[1][1] += st[1]; sig[2][2] += st[2];
+      sig[0][1] += st[3]; sig[1][2] += st[4]; sig[0][2] += st[5];
+    }
+    sig[1][0] = sig[0][1]; sig[2][1] = sig[1][2]; sig[2][0] = sig[0][2];
+  }
+  std::vector<Real> lm_vsegs_cycle;   // virtual segments of the current cycle
+  int lm_vsegs_cycle_id = -1;
+
+  void lm_delete_segment(Home_t *home, Node_t *a, Node_t *b){
+    Tag_t ta = a->myTag, tb = b->myTag;
+    ChangeArmBurg(home, a, &tb, 0, 0, 0, 0, 0, 0, 0, 0.);
+    ChangeArmBurg(home, b, &ta, 0, 0, 0, 0, 0, 0, 0, 0.);
+    MarkNodeForceObsolete(home, a); MarkNodeForceObsolete(home, b);
+    ++lm_n_removed_seg;
+  }
+
+  /* cut segment m (inside) - n (outside of plane p) at the plane: new surface
+     node s between m and the plane; the arm n-m is removed */
+  void lm_cut_segment(Home_t *home, Node_t *m, Node_t *n, const LMFreePlane & p){
+    Real xm[3], xn[3]; lm_pos(m, xm); lm_pos(n, xn);
+    Real dm = lm_dist(p, xm), dn = lm_dist(p, xn);
+    Real t = (dn - dm) != 0. ? -dm/(dn - dm) : 1.;
+    t = std::min(1., std::max(0., t));
+    int arm = -1;
+    for (int a = 0; a < n->numNbrs; ++a)
+      if (n->nbrTag[a].domainID == m->myTag.domainID && n->nbrTag[a].index == m->myTag.index) arm = a;
+    if (arm < 0) return;
+    real8 bx = n->burgX[arm], by = n->burgY[arm], bz = n->burgZ[arm];   // b(n->m)
+    real8 gx = n->nx[arm], gy = n->ny[arm], gz = n->nz[arm];
+    int slip = n->slip ? n->slip[arm] : 0;
+    Node_t *s = GetNewNativeNode(home);
+    FreeNodeArms(s);
+    s->native = 1;
+    s->x = xm[0] + t*(xn[0]-xm[0]);
+    s->y = xm[1] + t*(xn[1]-xm[1]);
+    s->z = xm[2] + t*(xn[2]-xm[2]);
+    s->oldx = s->x; s->oldy = s->y; s->oldz = s->z;
+    s->vX = s->vY = s->vZ = 0.;
+    s->oldvX = m->oldvX; s->oldvY = m->oldvY; s->oldvZ = m->oldvZ;
+    s->constraint = LM_SURFACE_NODE;
+    Tag_t tn = n->myTag, ts = s->myTag, tm = m->myTag;
+    ChangeConnection(home, m, &tn, &ts, 0);                 // m -> s keeps b(m->n)
+    InsertArm(home, s, &tm, bx, by, bz, gx, gy, gz, slip, 0); // b(s->m) = b(n->m)
+    ChangeArmBurg(home, n, &tm, 0, 0, 0, 0, 0, 0, 0, 0.);   // drop n -> m
+    AssignNodeToCell(home, s);
+    MarkNodeForceObsolete(home, s); MarkNodeForceObsolete(home, m);
+    ++lm_n_cut;
+  }
+
+  void lm_surface_topology(Home_t *home){
+    if (lm_free_planes.empty()) return;
+    if (home->numDomains > 1)
+      LM_FATAL("DD free surfaces: only one ParaDiS domain is supported");
+    const Real tol = 1e-6;
+    // 1. keep surface nodes on their plane, moving them inside their glide plane
+    for (int i = 0; i < home->newNodeKeyPtr; ++i){
+      Node_t *s = home->nodeKeys[i];
+      if (s == NULL || s->constraint != LM_SURFACE_NODE || s->numNbrs == 0) continue;
+      Real x[3]; lm_pos(s, x);
+      int k = lm_nearest(x);
+      if (k < 0) continue;
+      const LMFreePlane & p = lm_free_planes[k];
+      Real g[3] = {s->nx[0], s->ny[0], s->nz[0]};
+      Real gn = std::sqrt(g[0]*g[0]+g[1]*g[1]+g[2]*g[2]);
+      Real d[3] = {p.n[0], p.n[1], p.n[2]};
+      if (gn > 0){
+        Real ng = (p.n[0]*g[0]+p.n[1]*g[1]+p.n[2]*g[2])/(gn*gn);
+        for (UInt c = 0; c < 3; ++c) d[c] -= ng*g[c];
+      }
+      Real nd = p.n[0]*d[0]+p.n[1]*d[1]+p.n[2]*d[2];
+      if (std::fabs(nd) < 1e-6) continue;   // glide plane parallel to the surface
+      Real t = -lm_dist(p, x)/nd;
+      s->x += t*d[0]; s->y += t*d[1]; s->z += t*d[2];
+    }
+    // 2. cut dislocations at the surface, remove what is outside
+    std::vector<Node_t*> dead;
+    for (int i = 0; i < home->newNodeKeyPtr; ++i){
+      Node_t *n = home->nodeKeys[i];
+      if (n == NULL || n->constraint == LM_PINNED_NODE || n->constraint == LM_SURFACE_NODE) continue;
+      Real xn[3]; lm_pos(n, xn);
+      int k = lm_outside(xn, tol);
+      if (k < 0) continue;
+      while (n->numNbrs > 0){
+        Node_t *m = GetNeighborNode(home, n, 0);
+        if (m == NULL) LM_FATAL("DD free surfaces: neighbour not found");
+        Real xm[3]; lm_pos(m, xm);
+        if (m->constraint == LM_SURFACE_NODE || lm_outside(xm, tol) >= 0) {
+          lm_delete_segment(home, n, m);
+          if (m->numNbrs == 0 && m->constraint == LM_SURFACE_NODE) dead.push_back(m);
+        } else
+          lm_cut_segment(home, m, n, lm_free_planes[k]);
+      }
+      dead.push_back(n);
+    }
+    // 3. segments lying in the surface (both ends surface nodes on one plane) have left
+    for (int i = 0; i < home->newNodeKeyPtr; ++i){
+      Node_t *s = home->nodeKeys[i];
+      if (s == NULL || s->constraint != LM_SURFACE_NODE) continue;
+      Real xs[3]; lm_pos(s, xs);
+      int k = lm_nearest(xs);
+      int a = 0;
+      while (a < s->numNbrs){
+        Node_t *m = GetNeighborNode(home, s, a);
+        if (m != NULL && m->constraint == LM_SURFACE_NODE){
+          Real xm[3]; lm_pos(m, xm);
+          if (lm_nearest(xm) == k){ lm_delete_segment(home, s, m);
+            if (m->numNbrs == 0) dead.push_back(m); continue; }
+        }
+        ++a;
+      }
+      if (s->numNbrs == 0) dead.push_back(s);
+    }
+    std::sort(dead.begin(), dead.end());
+    dead.erase(std::unique(dead.begin(), dead.end()), dead.end());
+    for (UInt d = 0; d < dead.size(); ++d)
+      if (dead[d]->numNbrs == 0){ RemoveNode(home, dead[d], 0); ++lm_n_removed_node; }
+  }
+}
+
 void DomainPARADIS::computeStresses(std::vector<Real> & positions,
                                     std::vector<Real> & stresses){
   Communicator &comm = Communicator::getCommunicator();
@@ -201,9 +408,140 @@ void DomainPARADIS::computeStresses(std::vector<Real> & positions,
       }
     }
   }
+  // virtual segments closing the dislocations at free surfaces
+  std::vector<Real> vs;
+  lm_virtual_segments(home, vs);
+  for (UInt p = 0; p < npts && !vs.empty(); ++p){
+    real8 sg[3][3];
+    lm_virtual_stress(home, vs, &positions[3*p], sg);
+    stresses[6*p+0] += sg[0][0]; stresses[6*p+1] += sg[1][1]; stresses[6*p+2] += sg[2][2];
+    stresses[6*p+3] += sg[1][2]; stresses[6*p+4] += sg[0][2]; stresses[6*p+5] += sg[0][1];
+  }
   if (comm.getNBprocsOnGroup(this->getGroupID()) > 1 && npts > 0)
     MPI_Allreduce(MPI_IN_PLACE, &stresses[0], 6*npts, MPI_DOUBLE, MPI_SUM,
                   comm.getMpiGroup(this->getGroupID()));
+}
+/* -------------------------------------------------------------------------- */
+/* External nodal stress (DD-FEM superposition): stored per node tag, handed to
+   ParaDiS through the home->segExtStress hook (one ParaDiS instance per
+   process, so a file-level table is enough). */
+namespace {
+  struct NodalStress { Real s[6]; };
+  std::map<std::pair<int,int>, NodalStress> lm_nodal_ext_stress;
+  UInt lm_ext_stress_missing = 0;
+
+  void lm_seg_ext_stress(Home_t *home, Node_t *node1, Node_t *node2, real8 sig[3][3]){
+    Real s[6] = {0,0,0,0,0,0};
+    UInt found = 0;
+    Node_t *nd[2] = {node1, node2};
+    for (UInt k = 0; k < 2; ++k){
+      std::map<std::pair<int,int>, NodalStress>::const_iterator it =
+        lm_nodal_ext_stress.find(std::make_pair(nd[k]->myTag.domainID, nd[k]->myTag.index));
+      if (it == lm_nodal_ext_stress.end()) continue;
+      for (UInt c = 0; c < 6; ++c) s[c] += it->second.s[c];
+      ++found;
+    }
+    if (found == 0) ++lm_ext_stress_missing;
+    else for (UInt c = 0; c < 6; ++c) s[c] /= found;
+    // stored as xx yy zz yz xz xy
+    sig[0][0] = s[0]; sig[1][1] = s[1]; sig[2][2] = s[2];
+    sig[1][2] = sig[2][1] = s[3];
+    sig[0][2] = sig[2][0] = s[4];
+    sig[0][1] = sig[1][0] = s[5];
+    // stress of the virtual segments (free surfaces) at the segment midpoint
+    if (!lm_free_planes.empty()){
+      if (lm_vsegs_cycle_id != home->cycle){
+        lm_virtual_segments(home, lm_vsegs_cycle); lm_vsegs_cycle_id = home->cycle;
+      }
+      if (!lm_vsegs_cycle.empty()){
+        Real xm[3] = {.5*(node1->x+node2->x), .5*(node1->y+node2->y), .5*(node1->z+node2->z)};
+        real8 sv[3][3];
+        lm_virtual_stress(home, lm_vsegs_cycle, xm, sv);
+        for (UInt i = 0; i < 3; ++i) for (UInt j = 0; j < 3; ++j) sig[i][j] += sv[i][j];
+      }
+    }
+  }
+}
+
+void DomainPARADIS::getNodalData(std::vector<int> & tags, std::vector<Real> & positions,
+                                 std::vector<Real> & forces){
+  tags.clear(); positions.clear(); forces.clear();
+  Communicator &comm = Communicator::getCommunicator();
+  if(!comm.amIinGroup(this->getGroupID()) || !this->paradis_ptr) return;
+  Home_t *home = this->paradis_ptr;
+  for (int i = 0; i < home->newNodeKeyPtr; ++i){
+    Node_t *node = home->nodeKeys[i];
+    if (node == NULL) continue;
+    tags.push_back(node->myTag.domainID); tags.push_back(node->myTag.index);
+    positions.push_back(node->x); positions.push_back(node->y); positions.push_back(node->z);
+    forces.push_back(node->fX); forces.push_back(node->fY); forces.push_back(node->fZ);
+  }
+}
+
+void DomainPARADIS::setNodalExternalStress(const std::vector<int> & tags,
+                                           const std::vector<Real> & stresses){
+  Communicator &comm = Communicator::getCommunicator();
+  if(!comm.amIinGroup(this->getGroupID()) || !this->paradis_ptr) return;
+  LM_ASSERT(stresses.size() == 3*tags.size(), "setNodalExternalStress: 2 tags and 6 stresses per node");
+  if (lm_ext_stress_missing > 0)
+    DUMP("ParaDiS external nodal stress: " << lm_ext_stress_missing
+         << " segment evaluations without a value since the last update (new nodes)", DBG_MESSAGE);
+  lm_ext_stress_missing = 0;
+  lm_nodal_ext_stress.clear();
+  for (UInt n = 0; n < tags.size()/2; ++n){
+    NodalStress v;
+    bool ok = true;
+    for (UInt c = 0; c < 6; ++c){ v.s[c] = stresses[6*n+c]; ok = ok && std::isfinite(v.s[c]); }
+    if (!ok) for (UInt c = 0; c < 6; ++c) v.s[c] = 0.;   // outside the FEM body
+    lm_nodal_ext_stress[std::make_pair(tags[2*n], tags[2*n+1])] = v;
+  }
+  this->paradis_ptr->segExtStress = &lm_seg_ext_stress;
+}
+
+void DomainPARADIS::setFreeSurfaces(const std::vector<Real> & planes, Real virtual_length){
+  Communicator &comm = Communicator::getCommunicator();
+  if(!comm.amIinGroup(this->getGroupID()) || !this->paradis_ptr) return;
+  LM_ASSERT(planes.size()%10 == 0, "setFreeSurfaces: 10 values per plane");
+  lm_free_planes.clear();
+  for (UInt k = 0; k < planes.size()/10; ++k){
+    LMFreePlane p;
+    for (UInt c = 0; c < 3; ++c){ p.n[c] = planes[10*k+c]; p.lo[c] = planes[10*k+4+c]; p.hi[c] = planes[10*k+7+c]; }
+    p.c = planes[10*k+3];
+    lm_free_planes.push_back(p);
+    DUMP("ParaDiS free surface " << k << ": n = (" << p.n[0] << "," << p.n[1] << "," << p.n[2]
+         << "), n.x = " << p.c, DBG_MESSAGE);
+  }
+  lm_virtual_length = virtual_length;
+  this->paradis_ptr->surfaceTopology = &lm_surface_topology;
+  this->paradis_ptr->segExtStress = &lm_seg_ext_stress;
+}
+
+void DomainPARADIS::getSegmentData(std::vector<Real> & segs){
+  segs.clear();
+  Communicator &comm = Communicator::getCommunicator();
+  if(!comm.amIinGroup(this->getGroupID()) || !this->paradis_ptr) return;
+  Home_t *home = this->paradis_ptr;
+  for (int i = 0; i < home->newNodeKeyPtr; ++i){
+    Node_t *n1 = home->nodeKeys[i];
+    if (n1 == NULL) continue;
+    for (int a = 0; a < n1->numNbrs; ++a){
+      Node_t *n2 = GetNeighborNode(home, n1, a);
+      if (n2 == NULL || OrderNodes(n1, n2) >= 0) continue;
+      segs.push_back(n1->x); segs.push_back(n1->y); segs.push_back(n1->z);
+      segs.push_back(n2->x); segs.push_back(n2->y); segs.push_back(n2->z);
+      segs.push_back(n1->burgX[a]); segs.push_back(n1->burgY[a]); segs.push_back(n1->burgZ[a]);
+      segs.push_back((n1->constraint == LM_SURFACE_NODE || n2->constraint == LM_SURFACE_NODE) ? 1. : 0.);
+    }
+  }
+  std::vector<Real> vs;
+  lm_virtual_segments(home, vs);
+  for (UInt v = 0; v < vs.size()/9; ++v){
+    for (UInt c = 0; c < 9; ++c) segs.push_back(vs[9*v+c]);
+    segs.push_back(2.);
+  }
+  if (lm_n_cut + lm_n_removed_seg + lm_n_removed_node > 0)
+    DUMP("ParaDiS free surfaces: " << lm_n_cut << " segments cut, " << lm_n_removed_seg
+         << " removed, " << lm_n_removed_node << " nodes removed so far", DBG_MESSAGE);
 }
 /* -------------------------------------------------------------------------- */
 
