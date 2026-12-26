@@ -71,6 +71,11 @@ def main():
     print("first step with surface intersections: %s; virtual segments at the end: %d; real DD node"
           " samples beyond the surface: %d" % (first, nv[-1], beyond))
     ok = beyond == 0
+    fin = os.path.join(a.run, "finished.txt")
+    status = open(fin).read().split()[0] if os.path.exists(fin) else "not finished"
+    if status != "exit=0":
+        print("run status: %s -> FAIL" % status)
+        ok = False
     print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 
     if a.png:

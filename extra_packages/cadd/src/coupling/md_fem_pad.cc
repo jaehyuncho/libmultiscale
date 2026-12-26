@@ -47,7 +47,7 @@ MDFEMPadCorrection<DomainA,DomainC,Dim>::MDFEMPadCorrection(const std::string & 
                                                           DomainInterface & domC)
   : CouplingAtomicContinuum<DomainA,DomainC,Dim>(name, domA, domC),
     freq(1), md_root_world(0), fe_root_world(0), last_applied(0), n_outside(0),
-    init_interior(1), interior_done(false) {}
+    init_interior(1), interior_done(false), max_disp(10.) {}
 
 template <typename DomainA, typename DomainC, UInt Dim>
 MDFEMPadCorrection<DomainA,DomainC,Dim>::~MDFEMPadCorrection(){}
@@ -241,6 +241,11 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::coupling(CouplingStage stage){
         if (!displacementAt(&x[3*p], &u[3*p])) ++nout;
         else for (UInt i = 0; i < 3; ++i) umax = std::max(umax, std::fabs(u[3*p+i]));
       }
+      if (max_disp > 0 && umax > max_disp)
+        LM_FATAL("MDFEMPAD step " << current_step << ": FEM correction displacement " << umax
+                 << " exceeds MAX_DISPLACEMENT " << max_disp << " (a large rigid-body part, e.g. from"
+                 " DDFEM APPLIED_STRESS 1 with a load the free surface cannot carry, would tear the MD"
+                 " box from the DD region); check the FEM boundary conditions or raise MAX_DISPLACEMENT");
       MPI_Send(&u[0], tot, MPI_DOUBLE, md_root_world, TAG_PAD_U, MPI_COMM_WORLD);
       DUMP("MDFEMPAD step " << current_step << ": FEM correction displacement on " << tot/3
            << (first_fe ? " MD atoms (all, INIT_INTERIOR)," : " pad atoms,") << " max |u^_i| " << umax << ", " << nout << " outside the FEM mesh",
@@ -278,6 +283,11 @@ void MDFEMPadCorrection<DomainA,DomainC,Dim>::declareParams(){
      otherwise jump with respect to the interior); 0: pad atoms only
   */
   this->parseKeyword("INIT_INTERIOR", init_interior, 1u);
+  /* LMKEYWORD MAX_DISPLACEMENT
+     Stop with an error if a component of the correction displacement exceeds this
+     value (length unit, default 10; 0 = no check)
+  */
+  this->parseKeyword("MAX_DISPLACEMENT", max_disp, 10.);
 }
 
 /* -------------------------------------------------------------------------- */
