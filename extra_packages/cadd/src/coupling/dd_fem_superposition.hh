@@ -106,6 +106,7 @@ protected:
   UInt surface_exit;            // SURFACE_EXIT
   Real virtual_length;          // VIRTUAL_LENGTH
   UInt coupling_freq;           // FREQ
+  UInt include_applied;         // APPLIED_STRESS
   //! free-surface planes, 10 values each
   std::vector<Real> planes;
 

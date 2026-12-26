@@ -83,7 +83,7 @@ DDFEMSuperposition(const std::string & name,
                    DomainInterface & domA, DomainInterface & domC)
   : CouplingDDContinuum<DomainDD,DomainC,Dim>(name,domA,domC),
     stress_unit(1.602176634e11), output_prefix("./ddfem"), output_freq(1), feedback(1), stress_recovery("nodal"),
-    surface_exit(1), virtual_length(1e5), coupling_freq(1),
+    surface_exit(1), virtual_length(1e5), coupling_freq(1), include_applied(1),
     is_in_dd(false), is_in_fe(false), dd_root_world(0), fe_root_world(0),
     n_surf(0), n_probe(0), dd_time(0.), lambda(0.), mu(0.) {}
 
@@ -660,6 +660,13 @@ void DDFEMSuperposition<DomainDD,DomainC,Dim>::coupling(CouplingStage stage){
     if (is_in_dd){
       std::vector<Real> st;
       this->domA.computeStresses(points, st);
+      if (include_applied){
+        // the free surfaces must also be free of the DD code's uniform applied stress
+        Real sa[6];
+        this->domA.getAppliedStress(sa);
+        for (UInt p = 0; p < n_surf; ++p)
+          for (UInt k = 0; k < 6; ++k) st[6*p+k] += sa[k];
+      }
       gatherDDNodes(dd_tags, dd_nodes, dd_forces);
       if (output_freq > 0 && current_step % output_freq == 0) dumpDDSegments();
       if (dd_root){
@@ -787,6 +794,13 @@ void DDFEMSuperposition<DomainDD,DomainC,Dim>::declareParams(){
      between. Give the Akantu static domain the same SOLVE_FREQ.
   */
   this->parseKeyword("FREQ", coupling_freq, 1u);
+  /* LMKEYWORD APPLIED_STRESS
+     1 (default): the uniform applied stress of the DD code (ParaDiS
+     appliedStress) is included in the traction cancelled on the free surfaces,
+     so that they are free of the applied load too; 0: only the dislocation
+     stress is corrected.
+  */
+  this->parseKeyword("APPLIED_STRESS", include_applied, 1u);
 }
 
 /* -------------------------------------------------------------------------- */

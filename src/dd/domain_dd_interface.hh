@@ -83,6 +83,9 @@ public:
     LM_TOIMPLEMENT;
   }
 
+  //! uniform applied stress of the DD code (xx yy zz yz xz xy, DD stress unit)
+  virtual void getAppliedStress(Real * s){ for (UInt i = 0; i < 6; ++i) s[i] = 0.; }
+
   //! simulated time of the DD code (its own unit; ParaDiS: seconds)
   virtual Real getDDTime(){ return 0.; }
 

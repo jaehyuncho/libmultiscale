@@ -29,6 +29,7 @@ options:
   --height H      block height above the free face (default 1200)
   --h0/--growth/--hmax  mesh grading (default 4 / 1.15 / 80)
   --freq N        DDFEM coupling and FEM solve every N steps (default 10)
+  --applied-stress 0|1  DDFEM APPLIED_STRESS (default 0: the free face carries the applied traction)
   --nsteps N      default NSTEPS in run.pbs (default 5000)
   --amel PATH     AMEL with the Akantu plugin
   --env PATH      bash script that sets up the environment of that AMEL
@@ -70,6 +71,11 @@ def main():
     ap.add_argument("--hmax", type=float, default=80.0)
     ap.add_argument("--freq", type=int, default=10)
     ap.add_argument("--nsteps", type=int, default=5000)
+    ap.add_argument("--applied-stress", type=int, default=0,
+                    help="DDFEM APPLIED_STRESS: 1 = the free face is also free of the applied load "
+                         "(with sigma_yz loading and a z face this removes the driving stress); "
+                         "default 0 = the face carries the applied traction, only the dislocation "
+                         "fields are corrected")
     ap.add_argument("--amel", default=os.environ.get("LM_FEM_AMEL", "AMEL"))
     ap.add_argument("--env", default=os.environ.get("LM_ENV_SCRIPT", ""))
     ap.add_argument("--queue", default="devel")
@@ -124,8 +130,8 @@ def main():
     lib = (lib[:m.end()] +
            "# DD-FEM superposition (free surface) and FEM correction of the MD pad (MD-FEM-DD)\n"
            "COUPLING_CODE sup dd fe DDFEM FREE_SURFACE bottom OUTPUT_PREFIX out/ddfem OUTPUT_FREQ %d "
-           "FREQ %d FEEDBACK 1 SURFACE_EXIT 1\n"
-           "COUPLING_CODE mdfe md fe MDFEMPAD PAD_GEOMETRY pad FREQ %s\n" % (5 * a.freq, a.freq, cfreq)
+           "FREQ %d FEEDBACK 1 SURFACE_EXIT 1 APPLIED_STRESS %d\n"
+           "COUPLING_CODE mdfe md fe MDFEMPAD PAD_GEOMETRY pad FREQ %s\n" % (5 * a.freq, a.freq, a.applied_stress, cfreq)
            + lib[m.end():])
     lib = sub1(lib, r"^(DUMPER total_dd\s[^\n]*)$",
                r"\1\nDUMPER fepara PARAVIEW INPUT fe DISP PREFIX paraview/ FREQ dfreq", "DUMPER total_dd")

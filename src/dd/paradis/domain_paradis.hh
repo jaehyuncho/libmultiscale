@@ -98,6 +98,10 @@ public:
   //! compute displacement field for a position with a given segment
   void computeStresses(std::vector<Real> & positions,
                        std::vector<Real> & stresses);
+  // ParaDiS appliedStress is [xx yy zz yz zx xy], as the LM order
+  void getAppliedStress(Real * s){
+    for (UInt i = 0; i < 6; ++i) s[i] = this->paradis_ptr ? this->paradis_ptr->param->appliedStress[i] : 0.;
+  }
   Real getDDTime(){ return this->paradis_ptr ? this->paradis_ptr->param->timeNow : 0.; }
   void getNodalData(std::vector<int> & tags, std::vector<Real> & positions,
                     std::vector<Real> & forces);

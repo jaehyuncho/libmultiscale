@@ -61,3 +61,42 @@ nearest-point detection.
   step; the count is logged.
 - A DD segment whose pad line cannot be built (a node with three or more arms)
   is skipped for that step instead of stopping the run.
+
+# Free surfaces: DD-FEM superposition and MD-FEM-DD
+
+Needs a build with `LIBMULTISCALE_USE_AKANTU=ON` and `AKANTU_PLUGIN=ON` (Akantu
+implicit solver with MUMPS). Method: superposition (Van der Giessen and
+Needleman). The DD field is that of an infinite body. An elastic FEM model of
+the real body carries the correction field, with traction -sigma_DD.n on its
+free surfaces.
+
+## Couplers
+
+- `DDFEM` (`dd fe`): DD stress at the surface quadrature points -> FEM
+  tractions; the FEM correction stress is fed back to the DD segment forces
+  (`FEEDBACK 1`). `SURFACE_EXIT 1` cuts dislocations at the free surface: cut
+  ends glide on the surface and are closed by virtual segments along the
+  outward normal. `APPLIED_STRESS 1` (default) also cancels the DD applied
+  stress on the surface. `FREQ N` couples every N steps (give the Akantu
+  domain `SOLVE_FREQ N`). The Akantu static domain needs `TOLERANCE 1e-12`;
+  with the default 1e-3 most solves are silently skipped.
+- `MDFEMPAD` (`md fe`): adds the FEM correction displacement to the MD pad
+  atoms after the CADD coupler. Declare it after `CADDTEMPLATE` and give it
+  `FREQ` equal to the CADD `UPDATE_FREQUENCY`.
+- ParaDiS needs `fmEnabled = 1` with free boundaries. It also needs the
+  `segExtStress` and `surfaceTopology` hooks, which are in the private
+  ParaDiS tree, not in this repository.
+
+## Test cases and checks
+
+- `make_ddfem_screw_case.py OUT --depth D [...]`: screw dislocation parallel
+  to the free surface z = 0. `--lx` and `--ly` are half widths.
+  - Static image stress: `check_ddfem_screw.py` (vs mu b/(4 pi d)).
+  - Glide: `--free --mobility-linear M`, checked with `check_ddfem_glide.py`
+    against the exact antiplane solution for the finite block (Fourier
+    series).
+  - Exit: `--free --xdd X` (ends pinned inside the block), checked with
+    `check_ddfem_exit.py` (topology, virtual segments, Burgers conservation).
+- `make_mdfemdd_case.py BASE OUT --zs Z`: MD-FEM-DD case from a finished
+  CADD3D case, with an FEM block whose face z = Z is free. Compare with the
+  base run using `check_mdfemdd.py`.
