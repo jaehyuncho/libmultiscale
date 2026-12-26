@@ -41,8 +41,20 @@ def main():
     ap.add_argument("run")
     ap.add_argument("--png", default=None)
     ap.add_argument("--ztol", type=float, default=1e-3)
+    ap.add_argument("--allow-growth", action="store_true",
+                    help="do not require the line length to drop (e.g. a loop whose other side keeps "
+                         "expanding away from the surface under the applied stress)")
     a = ap.parse_args()
 
+    # free surface: z = 0 with outward +z (make_ddfem_screw_case.py), or z = zs with outward -z when
+    # case_info.txt has "zs" (make_mdfemdd_case.py / blocks above the surface)
+    zs, sgn = 0.0, 1.0
+    ci = os.path.join(a.run, "case_info.txt")
+    if os.path.exists(ci):
+        for line in open(ci):
+            kv = line.split()
+            if len(kv) == 2 and kv[0] == "zs":
+                zs, sgn = float(kv[1]), -1.0
     files = sorted(glob.glob(os.path.join(a.run, "out", "ddfem_ddsegs_*.txt")))
     if not files:
         print("FAIL no ddsegs files"); sys.exit(1)
@@ -55,13 +67,13 @@ def main():
         real = D[D[:, 9] < 1.5]
         virt = D[D[:, 9] > 1.5]
         L = np.linalg.norm(real[:, 3:6] - real[:, 0:3], axis=1).sum() if len(real) else 0.
-        z = np.concatenate([real[:, 2], real[:, 5]]) if len(real) else np.array([-1e9])
+        z = sgn * (np.concatenate([real[:, 2], real[:, 5]]) - zs) if len(real) else np.array([-1e9])
         steps.append(st); ts.append(t if t is not None else np.nan); Ls.append(L)
         zmax.append(z.max()); nvirt.append(len(virt))
         nsurf.append(int((real[:, 9] > 0.5).sum()))
         for v in virt:
             d = v[3:6] - v[0:3]
-            if abs(v[2]) > 1e-3 or d[2] <= 0 or np.hypot(d[0], d[1]) > 1e-6 * abs(d[2]):
+            if abs(v[2] - zs) > 1e-3 or sgn * d[2] <= 0 or np.hypot(d[0], d[1]) > 1e-6 * abs(d[2]):
                 bad_virtual += 1
             # segments touching this surface node
             p = v[0:3]
@@ -81,8 +93,9 @@ def main():
 
     first_exit = steps[np.argmax(nvirt > 0)] if (nvirt > 0).any() else None
     print("case %s: %d snapshots, steps %d..%d" % (a.run, len(steps), steps[0], steps[-1]))
-    print("real line length: %.1f -> %.1f (%.1f %% left)" % (Ls[0], Ls[-1], 100 * Ls[-1] / Ls[0]))
-    print("highest real node z: max over run %.3g (tolerance %g)" % (zmax.max(), a.ztol))
+    print("real line length: %.1f -> %.1f (%.1f %% left)" % (Ls[0], Ls[-1], 100 * Ls[-1] / max(Ls[0], 1e-30)))
+    print("free surface z = %g (outward %s z); real node furthest out: %.3g beyond the surface (tolerance %g)"
+          % (zs, "+" if sgn > 0 else "-", zmax.max(), a.ztol))
     print("first step with surface nodes: %s; final surface segments %d, virtual segments %d"
           % (first_exit, nsurf[-1], nvirt[-1]))
     print("virtual segments not on the surface or not along +z: %d; Burgers mismatches at surface nodes: %d"
@@ -92,7 +105,7 @@ def main():
         S = np.loadtxt(sfile, ndmin=2)
         print("surface traction left after correction (rms ratio): median %.3g, max %.3g, last %.3g"
               % (np.median(S[:, 4]), S[:, 4].max(), S[-1, 4]))
-    ok = (zmax.max() <= a.ztol) and first_exit is not None and Ls[-1] < 0.9 * Ls[0] \
+    ok = (zmax.max() <= a.ztol) and first_exit is not None and (a.allow_growth or Ls[-1] < 0.9 * Ls[0]) \
         and bad_virtual == 0 and bad_burgers == 0
     print("RESULT: %s" % ("PASS" if ok else "FAIL"))
 
@@ -107,17 +120,18 @@ def main():
         for j, i in enumerate(pick):
             st, t, real, virt = snaps[i]
             c = cm(j / max(1, len(pick) - 1))
-            lab = "step %d" % st + ("" if t is None else " (%.1f ps)" % (1e12 * (t - snaps[0][1])))
+            dt = None if (t is None or snaps[0][1] is None) else t - snaps[0][1]
+            lab = "step %d" % st + ("" if dt is None or dt > 1e-6 else " (%.1f ps)" % (1e12 * dt))
             for k, r in enumerate(real):
                 A.plot([r[0], r[3]], [r[2], r[5]], "-", c=c, lw=1.8, label=lab if k == 0 else None)
             sn = real[real[:, 9] > 0.5]
             for r in virt:
-                A.plot([r[0], r[0]], [0, 6], ":", c=c, lw=1.2)
-                A.plot(r[0], 0, "o", c=c, ms=5)
-        A.axhline(0, c="tab:red", lw=2)
-        A.text(A.get_xlim()[0], 0.6, " free surface (virtual segments dotted, going up)", color="tab:red", fontsize=8)
+                A.plot([r[0], r[0]], [zs, zs + 6 * sgn], ":", c=c, lw=1.2)
+                A.plot(r[0], zs, "o", c=c, ms=5)
+        A.axhline(zs, c="tab:red", lw=2)
+        A.text(A.get_xlim()[0], zs + 0.6 * sgn, " free surface (virtual segments dotted, going out)", color="tab:red", fontsize=8)
         A.set_xlabel("x (Å)"); A.set_ylabel("z (Å)")
-        A.set_title("Screw dislocation leaving through the free surface (side view)")
+        A.set_title("Dislocation leaving through the free surface (side view)")
         A.legend(fontsize=7, loc="lower center", ncol=4)
         A = ax[1]
         A.plot(steps, Ls / Ls[0], "-o", ms=3, label="real line length / initial")
